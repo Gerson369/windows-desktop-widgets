@@ -16,6 +16,7 @@ import { synchronizeDesktopGroups, selectVisibleDesktopItems, canReuseDesktopInv
 import { snapWidgetBounds, snapResizedWidgetBounds, draggedWidgetBounds, fitWidgetToWorkArea, type WidgetResizeEdge } from './widget-snap'
 import { dockedWidgetBounds, findWidgetDock, fitDockedParent } from './widget-docking'
 import { bindRoundedWidgetShape } from './widget-window-shape'
+import { noteContent, noteContentLimit } from '../shared/note-content'
 import { registerAppUpdates } from './app-update-ipc'
 import { normalizeCollectionSorts, normalizeCollectionRules, type CollectionProgress } from './desktop-collection'
 import { dueTodoReminders, validateTodoReminder } from './todo-reminders'
@@ -622,7 +623,6 @@ const saveNoteState = async (id: string, patch: Partial<StickyNote>): Promise<St
   if (!updated) throw new Error('未找到指定的便签。')
   const window = noteWindows.get(id)
   if (window && !window.isDestroyed()) {
-    if (patch.title !== undefined) window.setTitle(updated.title)
     if (patch.pinned !== undefined) window.setAlwaysOnTop(updated.pinned, updated.pinned ? 'floating' : undefined)
   }
   sendToNote(id, 'note:changed', updated)
@@ -651,7 +651,7 @@ const showFloatingNote = async (id: string, focus = true): Promise<StickyNote> =
     show: false,
     skipTaskbar: true,
     alwaysOnTop: current.pinned,
-    title: current.title,
+    title: '便签',
     backgroundColor: current.color,
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
   })
@@ -1557,7 +1557,13 @@ const registerIpc = (): void => {
   ipcMain.handle('entity:upsert', async (_event, collection: string, entry: Record<string, unknown>) => {
     if (!isCollection(collection)) throw new Error('不支持的数据集合。')
     if (!entry || typeof entry!=='object' || Array.isArray(entry) || (entry.id!==undefined && (typeof entry.id!=='string' || entry.id.length>160))) throw new Error('条目参数无效。')
-    if(collection==='notes' && (typeof entry.title!=='string' || entry.title.length>120 || typeof entry.content!=='string' || entry.content.length>50000)) throw new Error('便签内容无效或过长。')
+    if (collection === 'notes') {
+      if (entry.title !== undefined && (typeof entry.title !== 'string' || entry.title.length > 120)) throw new Error('便签标题无效。')
+      if (typeof entry.content !== 'string') throw new Error('便签内容无效。')
+      const content = noteContent(entry.content, entry.title)
+      if (content.length > noteContentLimit) throw new Error('便签内容过长。')
+      entry = { ...entry, title: '', content }
+    }
     if(collection==='todos' && 'dueAt' in entry && entry.dueAt!==undefined && entry.dueAt!==null && entry.dueAt!=='' && (typeof entry.dueAt!=='string' || !Number.isFinite(Date.parse(entry.dueAt)))) throw new Error('待办日期无效。')
     if (collection === 'todos') {
       if(entry.id && !('title' in entry) && !store.data.todos.some(todo=>todo.id===entry.id))throw new Error('事项已被删除，请刷新列表。')
@@ -1617,8 +1623,12 @@ const registerIpc = (): void => {
     if (typeof id !== 'string' || !patch || typeof patch !== 'object') throw new Error('便签更新参数无效。')
     const input = patch as Record<string, unknown>
     const safe: Partial<StickyNote> = {}
-    if (typeof input.title === 'string') safe.title = input.title.slice(0, 80)
-    if (typeof input.content === 'string') safe.content = input.content.slice(0, 20_000)
+    if (typeof input.content === 'string' || typeof input.title === 'string') {
+      const previous = store.data.notes.find(note => note.id === id)
+      const content = noteContent(typeof input.content === 'string' ? input.content : previous?.content || '', typeof input.title === 'string' ? input.title : '')
+      if (content.length > Math.max(noteContentLimit, previous?.content.length || 0)) throw new Error('便签内容过长。')
+      safe.content = content
+    }
     if (typeof input.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(input.color)) safe.color = input.color
     if (typeof input.pinned === 'boolean') safe.pinned = input.pinned
     if (!Object.keys(safe).length) throw new Error('没有可更新的便签字段。')

@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises'
 
 const repository = 'Gerson369/windows-desktop-widgets'
 const latestRelease = `https://api.github.com/repos/${repository}/releases/latest`
+const releasesPage = `https://github.com/${repository}/releases`
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const assetHosts = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com'])
 const maxPackageSize = 512 * 1024 * 1024
@@ -28,7 +29,7 @@ export function createUpdateFetcher(net: Pick<Electron.Net, 'request' | 'fetch'>
     // Electron 33's net.fetch rejects manual redirects without exposing Location.
     return new Promise<Response>((resolveResponse, reject) => {
       init.signal?.throwIfAborted()
-      const request = net.request({ url, redirect: 'manual', credentials: 'omit', cache: 'no-store' })
+      const request = net.request({ url, method: init.method || 'GET', redirect: 'manual', credentials: 'omit', cache: 'no-store' })
       const abort = () => { request.abort(); reject(new Error('下载已超时，请重试。')) }
       init.signal?.addEventListener('abort', abort, { once: true })
       request.once('close', () => init.signal?.removeEventListener('abort', abort))
@@ -42,12 +43,17 @@ export function createUpdateFetcher(net: Pick<Electron.Net, 'request' | 'fetch'>
           reject(new Error('无法读取更新文件。'))
           return
         }
-        if (response.statusCode !== 200) {
-          resolveResponse(new Response(null, { status: response.statusCode }))
+        const headers = new Headers()
+        for (const name of ['content-length', 'retry-after', 'x-ratelimit-remaining', 'x-ratelimit-reset']) {
+          const value = response.headers?.[name]
+          if (value !== undefined) headers.set(name, String(value))
+        }
+        if (response.statusCode !== 200 || init.method === 'HEAD') {
+          resolveResponse(new Response(null, { status: response.statusCode, headers }))
           request.abort()
           return
         }
-        resolveResponse(new Response(Readable.toWeb(response) as ReadableStream<Uint8Array>))
+        resolveResponse(new Response(Readable.toWeb(response) as ReadableStream<Uint8Array>, { headers }))
       })
       request.end()
     })
@@ -89,8 +95,15 @@ function networkFailure(signal: AbortSignal, cause: unknown): Error {
   return new Error(signal.aborted ? '连接 GitHub 超时，请稍后重试。' : '无法连接 GitHub，请检查网络后重试。', { cause })
 }
 
-function httpFailure(status: number): Error {
-  if (status === 429 || status === 403) return new Error(`GitHub 暂时限制访问（${status}），请稍后重试。`)
+function httpFailure({ status, headers }: Response): Error {
+  if (status === 429 || headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after')) {
+    const retry = headers.get('retry-after')
+    const reset = Number(headers.get('x-ratelimit-reset')) * 1000
+    const next = retry ? (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry)) : reset
+    const minutes = Math.ceil((next - Date.now()) / 60_000)
+    return new Error(`GitHub 暂时限制请求频率（${status}），${minutes > 0 && Number.isFinite(minutes) ? `请约 ${minutes} 分钟后重试。` : '请稍后重试。'}`)
+  }
+  if (status === 403) return new Error('GitHub 拒绝了本次访问（403），请稍后重试。')
   return new Error(`访问 GitHub 失败（${status}），请稍后重试。`)
 }
 
@@ -110,7 +123,11 @@ export async function checkForAppUpdate(currentVersion: string, edition: UpdateE
   })
   if (!response.ok) {
     await response.body?.cancel()
-    throw httpFailure(response.status)
+    if (response.status === 403 || response.status === 429) {
+      // Published releases and their checksums are also available on the project's public download page.
+      return checkPublishedPage(currentVersion, edition, fetcher, signal, response)
+    }
+    throw httpFailure(response)
   }
   const release: unknown = await response.json().catch(cause => {
     if (cause instanceof SyntaxError) throw new Error('GitHub 返回的版本信息无效，请稍后重试。')
@@ -131,14 +148,53 @@ export async function checkForAppUpdate(currentVersion: string, edition: UpdateE
   return asset
 }
 
-async function openDownload(asset: UpdateAsset, fetcher: UpdateFetch, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-  let url = asset.url
+async function checkPublishedPage(currentVersion: string, edition: UpdateEdition, fetcher: UpdateFetch, signal: AbortSignal, apiResponse: Response): Promise<UpdateAsset | null> {
+  const page = await fetchResponse(fetcher, releasesPage + '/latest', { method: 'HEAD', redirect: 'manual', credentials: 'omit', signal })
+  await page.body?.cancel()
+  const location = page.headers.get('location')
+  if (![301, 302, 303, 307, 308].includes(page.status) || !location) throw httpFailure(apiResponse)
+  const tagLink = new URL(location, releasesPage + '/latest').href
+  const prefix = releasesPage + '/tag/v'
+  if (!tagLink.startsWith(prefix)) throw new Error('GitHub 返回了无效的正式版本地址。')
+  const version = tagLink.slice(prefix.length)
+  if (!isNewer(version, currentVersion)) return null
+
+  const name = packageName(version, edition)
+  const url = packageUrl(version, name)
+  const sums = await openReleaseFile(packageUrl(version, 'SHA256SUMS.txt'), fetcher, signal)
+  if (!sums.body) throw new Error('未取得新版校验清单，请稍后重试。')
+  // The project publishes this small checksum manifest alongside its two executables.
+  const reader = sums.body.getReader()
+  const chunks: Uint8Array[] = []
+  let length = 0
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      length += value.byteLength
+      if (length > 16_384) throw new Error('新版校验清单过大。')
+      chunks.push(value)
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+  const entries = Buffer.concat(chunks).toString('utf8').split(/\r?\n/).map(line => /^([\da-f]{64}) [ *](.+)$/i.exec(line)).filter(match => match?.[2] === name)
+  if (entries.length !== 1) throw new Error('新版校验清单缺少唯一匹配的下载文件。')
+  const metadata = await openReleaseFile(url, fetcher, signal, 'HEAD')
+  const asset = { version, edition, name, url, size: Number(metadata.headers.get('content-length')), sha256: entries[0]![1].toLowerCase() }
+  if (!validAsset(asset)) throw new Error('无法确认更新包大小或校验值，请稍后重试。')
+  return asset
+}
+
+async function openReleaseFile(address: string, fetcher: UpdateFetch, signal: AbortSignal, method = 'GET'): Promise<Response> {
+  let url = address
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const response = await fetchResponse(fetcher, url, { signal, redirect: 'manual', credentials: 'omit', cache: 'no-store' })
-    if (response.status === 200 && response.body) return response.body
+    const response = await fetchResponse(fetcher, url, { signal, method, redirect: 'manual', credentials: 'omit', cache: 'no-store' })
+    if (response.status === 200) return response
     await response.body?.cancel()
     const location = response.headers.get('location')
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location) throw httpFailure(response.status)
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location) throw httpFailure(response)
     const next = new URL(location, url)
     if (next.protocol !== 'https:' || next.port || next.username || next.password || !assetHosts.has(next.hostname)) {
       throw new Error('更新包跳转地址无效。')
@@ -156,7 +212,9 @@ export async function downloadAppUpdate(asset: UpdateAsset, directory: string, f
   const file = join(staging, asset.name)
   const signal = AbortSignal.timeout(15 * 60_000)
   try {
-    const body = await openDownload(asset, fetcher, signal)
+    const response = await openReleaseFile(asset.url, fetcher, signal)
+    if (!response.body) throw new Error('更新包下载内容为空。')
+    const body = response.body
     const hash = createHash('sha256')
     let received = 0
     async function* checkedChunks() {

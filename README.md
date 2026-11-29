@@ -4,9 +4,9 @@
 
 桌面搭子是 Windows 桌面工具箱，把文件收纳、待办、日历、节日倒数和喝水活动提醒放进几个小面板。常用项目可以置顶后双击打开，面板可拖动、收起和吸附，数据保存在本机。
 
-**Windows 10 / 11 x64 · v2.9.0 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.1 · MIT 开源**
 
-[下载最新版](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.0) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[下载最新版](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.1) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
@@ -38,6 +38,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.1 | 2026-11-29 | 天气固定两行四格，便签正文随行数伸缩，更新限流时可从公开发布页查询。 |
 | v2.9.0 | 2026-11-28 | 设置底栏新增「检查更新」，可直接下载并更新当前使用的安装版或免安装版。 |
 | v2.8.10 | 2026-11-28 | 修复桌面搭子、桌面收纳和喝水与活动面板四角露出黑块的问题。 |
 | v2.8.8 | 2026-11-23 | 置顶图标拖动让位，外观透明度实时联动。 |
@@ -78,9 +79,9 @@
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.0/windows-desktop-widgets-2.9.0-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.0/windows-desktop-widgets-2.9.0-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.0/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.1/windows-desktop-widgets-2.9.1-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.1/windows-desktop-widgets-2.9.1-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.1/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 
@@ -115,7 +116,7 @@
 ## 升级与本地数据
 
 1. 从系统托盘右键菜单选择 **退出**，等待原桌面图标恢复。收起或隐藏面板不等于退出程序。
-2. 从 v2.8.x 首次升级时，手动安装或打开 v2.9.0，在设置底栏确认版本。从 v2.9.0 起，可直接在设置中检查后续更新。升级沿用已有的本地数据和配置。
+2. 从 v2.8.x 首次升级时，手动安装或打开 v2.9.1，在设置底栏确认版本。从 v2.9.0 起，可直接在设置中检查后续更新。升级沿用已有的本地数据和配置。
 3. 升级前如需备份，可在 **设置 → 桌面 → 数据** 导出全部数据。导入备份会替换当前配置，请先保留现有备份。
 
 待办、便签、计划、饮水记录、置顶与布局保存在本机。导出文件可能包含便签正文、文件路径和私人日历订阅地址，请妥善保管，勿提交到公共仓库。收纳分类与拖入引用不移动原文件；只有明确选择移动文件、重命名或回收站操作时才执行相应操作。
@@ -154,7 +155,7 @@ node tests/focus-timer.mjs
 
 ## 验证与反馈
 
-v2.9.0 已通过 162 项自动检查、类型检查和 Windows 生产构建。已在实际设置窗口检查 GitHub 版本，并验证了官方发布包的完整下载和校验。在隔离的 Windows 进程中验证了两种版本的更新交接和免安装版启动失败回滚。
+v2.9.1 已通过 165 项自动检查、类型检查和 Windows 生产构建。在 300 和 420 像素宽的实际窗口验证了天气排版、便签伸缩和独立窗口编辑，也验证了 GitHub 接口限流时能从公开发布页取得两种下载文件的大小和校验值。
 
 v2.8.3已有151项单元与契约检查、类型检查和生产构建的通过记录；专注计时验收包含隔离主进程时钟的边界模拟，以及真实3秒自然归零，通知只记录到独立日志。其余功能沿用各图标明版本的验证记录，倒数日已知问题见上文。
 

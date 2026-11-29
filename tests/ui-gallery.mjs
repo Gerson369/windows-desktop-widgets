@@ -238,10 +238,9 @@ try {
 
   await tool('notes')
   await resize(420)
-  await until(() => assistant(`Boolean(document.querySelector('[aria-label="新便签标题"]'))`))
-  await fill(assistant, '[aria-label="新便签标题"]', '今天的小计划')
-  await assistant(`document.querySelector('[aria-label="新便签标题"]').closest('form').requestSubmit()`)
-  await until(() => assistant(`Boolean(document.querySelector('[aria-label="便签内容"]'))`))
+  await until(() => assistant(`Boolean(document.querySelector('.note-add'))`))
+  await assistant(`document.querySelector('.note-add').click()`)
+  await until(() => assistant(`document.activeElement?.getAttribute('aria-label') === '便签内容'`))
   await fill(assistant, '[aria-label="便签内容"]', '把重要的事留在桌面上。\n\n• 先完成一个小目标\n• 工作间隙喝几口水\n• 晚上整理今天的收获')
   await assistant(`document.querySelector('[aria-label="便签内容"]').dispatchEvent(new FocusEvent('blur'))`)
   await until(() => assistant(`window.toolbox.data.get().then(data=>data.notes.some(item=>item.content.includes('先完成一个小目标')))`))

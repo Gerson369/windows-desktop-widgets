@@ -221,7 +221,9 @@ test('upgrading legacy data retains the original file and invalid suite imports 
   const migrated=await store.init(directory)
   assert.deepEqual(migrated.suite,suite.defaultSuite())
   assert.equal(migrated.todos[0].title,'保留事项')
-  assert.equal(migrated.notes[0].content,'原始正文')
+  assert.equal(migrated.notes[0].content,'保留便签\n原始正文')
+  assert.equal(migrated.notes[0].title,'')
+  assert.deepEqual((await store.init(directory)).notes,migrated.notes)
   const backup=(await fs.readdir(directory)).find(name=>name.includes('.before-widget-suite-'))
   assert.ok(backup)
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory,backup),'utf8')),old)
@@ -230,6 +232,27 @@ test('upgrading legacy data retains the original file and invalid suite imports 
   await fs.writeFile(invalidPath,JSON.stringify(invalid))
   await assert.rejects(store.importFrom(invalidPath),/字号/)
   assert.equal(store.data.todos[0].id,'keep')
+})
+
+test('note imports preserve full legacy text without inserting default titles or merging twice', async t => {
+  const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'gerson-notes-'))
+  t.after(() => fs.rm(directory, {recursive:true,force:true}))
+  const { DataStore } = loadTypeScript('src/main/store.ts', {electron:{app:{getPath:()=>directory}}})
+  const store = new DataStore()
+  await store.init(directory)
+  const data = defaultData()
+  const content = '字'.repeat(50000), title = '题'.repeat(120)
+  const legacy = {id:'old',content,title,pinned:true,color:'#fff0a8',updatedAt:'2026-11-28'}
+  data.notes = [legacy, {...legacy,id:'default',title:'新便签',content:'正文'}, {...legacy,id:'title-only',content:''}]
+  const imported = path.join(directory, 'import.json')
+  await fs.writeFile(imported, JSON.stringify(data))
+  await store.importFrom(imported)
+  assert.deepEqual(store.data.notes.map(note => note.content), [title+'\n'+content,'正文',title])
+  assert.equal(store.data.notes[0].pinned,true)
+  await store.init(directory)
+  assert.equal(store.data.notes[0].content.length,50121)
+  assert.ok(store.data.notes.every(note => note.title === ''))
 })
 
 test('health preferred bounds keep compact and legacy sizes without loosening ordinary panel minimums',async()=>{

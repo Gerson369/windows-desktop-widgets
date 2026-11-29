@@ -10,6 +10,7 @@ import { normalizeReminderSettings } from './wellness-reminders'
 import { normalizeCollectionSorts, normalizeCollectionRules, normalizeDesktopPinnedPaths } from './desktop-collection'
 import { validWidgetLayout } from './widget-layout'
 import { healthWidgetSize } from './desktop-panels'
+import { noteContent } from '../shared/note-content'
 
 interface LowDbAdapter {
   getState(): AppData | undefined
@@ -105,7 +106,9 @@ export class DataStore {
         order: typeof item.order === 'number' && Number.isFinite(item.order) ? Math.round(item.order) : index
       }))
     data.favorites = data.favorites.filter((item) => typeof item.name === 'string' && typeof item.path === 'string' && typeof item.createdAt === 'string')
-    data.notes = data.notes.filter((item) => typeof item.title === 'string' && typeof item.content === 'string' && typeof item.updatedAt === 'string' && typeof item.pinned === 'boolean')
+    data.notes = data.notes
+      .filter(item => (item.title === undefined || typeof item.title === 'string') && typeof item.content === 'string' && typeof item.updatedAt === 'string' && typeof item.pinned === 'boolean')
+      .map(item => ({ ...item, content: noteContent(item.content, item.title), title: '' }))
     data.clipboardHistory = data.clipboardHistory.filter((item) => item.type === 'text' ? typeof item.text === 'string' && item.text.length <= 50_000 : item.type === 'image' && typeof item.imageDataUrl === 'string' && item.imageDataUrl.length <= 4_500_000).slice(0, 50)
     data.desktopModules = data.desktopModules.filter((item) => (['quick', 'todos', 'health', ...extraWidgetKinds] as string[]).includes(item.kind) && typeof item.title === 'string' && typeof item.visible === 'boolean' && typeof item.collapsed === 'boolean' && [item.x, item.y, item.width, item.height].every((value) => typeof value === 'number' && Number.isFinite(value)))
     for(const item of data.desktopModules) if(!validWidgetDock(item.dock)) delete item.dock

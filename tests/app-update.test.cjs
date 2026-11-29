@@ -41,8 +41,41 @@ test('invalid release, other edition, unsafe URL and missing digest cannot offer
     { assets: [{ ...entry, digest: null }] }, { assets: [{ ...entry, browser_download_url: 'https://example.org/file' }] }]) {
     await assert.rejects(check('2.9.0', 'setup', overrides))
   }
-  await assert.rejects(checkForAppUpdate('2.9.0', 'setup', async () => new Response('', { status: 403 })), /限制访问（403）/)
+  await assert.rejects(checkForAppUpdate('2.9.0', 'setup', async () => new Response(null, { status: 403 })), /拒绝了本次访问（403）/)
   await assert.rejects(checkForAppUpdate('2.9.0', 'setup', async () => { throw new Error('ERR_NETWORK_CHANGED') }), /请检查网络/)
+})
+
+test('rate limited API can still check the public release and verify either executable', async () => {
+  const page = 'https://github.com/Gerson369/windows-desktop-widgets/releases'
+  for (const edition of ['setup', 'portable']) {
+    const fetcher = async (address, init) => {
+      if (address.startsWith('https://api.github.com/')) return new Response(null, { status: 403, headers: { 'x-ratelimit-remaining': '0' } })
+      if (address === page + '/latest') {
+        assert.equal(init.method, 'HEAD')
+        return Response.redirect(page + '/tag/v' + version)
+      }
+      if (address.endsWith('/SHA256SUMS.txt')) return new Response(digest + '  ' + name(edition) + '\n')
+      assert.equal(address, url(edition))
+      assert.equal(init.method, 'HEAD')
+      return new Response(null, { headers: { 'content-length': String(bytes.length) } })
+    }
+    assert.equal(await checkForAppUpdate(version, edition, fetcher), null)
+    assert.deepEqual(await checkForAppUpdate('2.9.0', edition, fetcher), await check('2.9.0', edition))
+  }
+})
+
+test('blocked public release reports retry advice; mismatched tags or checksums never offer an installation', async () => {
+  const blocked = () => new Response(null, { status: 429, headers: { 'retry-after': '120' } })
+  await assert.rejects(checkForAppUpdate('2.9.0', 'setup', async () => blocked()), /2 分钟/)
+  const page = 'https://github.com/Gerson369/windows-desktop-widgets/releases'
+  for (const tag of ['https://example.com/tag/v3.0.0', page + '/tag/v3.0.0-pre', page + '/tag/v' + version]) {
+    const fetcher = async address => {
+      if (address.startsWith('https://api.github.com/')) return blocked()
+      if (address.endsWith('/latest')) return Response.redirect(tag)
+      return new Response(digest + '  ' + name('portable'))
+    }
+    await assert.rejects(checkForAppUpdate('2.9.0', 'setup', fetcher))
+  }
 })
 
 test('parallel validated downloads use independent staging files and report bytes', async t => {
