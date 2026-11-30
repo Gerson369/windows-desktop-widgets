@@ -71,11 +71,11 @@ h2 { font-size: clamp(24px, 2.2vw, 36px); }
 .card { display: block; border-radius: 10px; }
 .sample { aspect-ratio: 1.95; overflow: hidden; position: relative; border-radius: 10px; display: grid; place-items: center; }
 .sample-files { background: #2f4945; }
-.sample-focus { background: #48423a; }
+.sample-collapsed { background: #48423a; }
 .sample-health { background: #324851; }
 .sample img { position: absolute; border-radius: 6px; box-shadow: 0 9px 19px #101a2055; }
 .sample-files img { width: 76%; top: 10%; transform: translateY(-22%); }
-.sample-focus img { width: 76%; top: 12%; transform: translateY(-25%); }
+.sample-collapsed img { width: 91%; }
 .sample-health img { width: 86%; }
 .card-heading { margin: 15px 0 7px; }
 h3 { font-size: 21px; }
