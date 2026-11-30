@@ -6,7 +6,7 @@
 
 **Windows 10 / 11 x64 · v2.9.1 · MIT 开源**
 
-[下载最新版](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.1) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.1) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 

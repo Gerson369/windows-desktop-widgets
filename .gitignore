@@ -18,6 +18,13 @@
 !/docs/
 /docs/*
 !/docs/images/
+!/docs/index.html
+!/docs/site.css
+!/docs/downloads.js
+!/docs/site/
+/docs/site/*
+!/docs/site/icon.png
+!/docs/site/landscape.webp
 
 # Generated binaries, local state and credentials are never source assets.
 **/node_modules/
