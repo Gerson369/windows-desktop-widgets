@@ -44,16 +44,20 @@ h1 em { font-style: normal; color: var(--green); }
 .download-icon { font: 700 19px/.8 "Segoe UI", sans-serif; border-bottom: 2px solid currentColor; padding-bottom: 2px; }
 .download-help, .release { color: var(--muted); font-size: 13px; }
 .download-help { margin-top: 12px; }
+.download-stats { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.download-stats strong { color: var(--green); font-size: 16px; }
+.download-breakdown { color: var(--muted); font-size: 13px; }
 .release { gap: 10px; margin-top: 8px; }
 [data-release-version] { font-family: "IBM Plex Mono", Consolas, monospace; }
 .divider { color: #809084; }
 .desktop-figure { min-width: 0; }
-.wallpaper { position: relative; overflow: hidden; isolation: isolate; aspect-ratio: 1.52; border-radius: 18px; background: #aec7b3 url("./site/landscape.webp") center / cover no-repeat; }
+.wallpaper { position: relative; overflow: hidden; isolation: isolate; aspect-ratio: 1.52; border-radius: 18px; background: #9299a1 url("./site/desktop-wallpaper.webp") right center / cover no-repeat; }
 .panel { position: absolute; overflow: hidden; border-radius: clamp(6px, .7vw, 12px); background: #232729; border: 1px solid #b4d2c955; box-shadow: 0 16px 32px -9px #10261fd1; }
 .panel img, .sample img { width: 100%; height: auto; }
-.panel-back { top: 7%; right: 7%; width: 40%; height: 78%; }
-.panel-front { top: 30%; left: 19%; width: 42%; height: 64%; }
+.panel-back { top: 7%; right: 4%; width: 34%; height: 77%; }
+.panel-front { top: 31%; left: 48%; width: 33%; height: 63%; }
 figcaption { gap: 8px; color: var(--muted); font-size: 12px; margin-top: 12px; }
+figcaption a { text-decoration: underline; text-underline-offset: 3px; }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
 .figure-line { flex: 1; height: 1px; background: var(--line); margin-inline: 4px; }
 .widgets { padding-top: 32px; border-top: 1px solid var(--line); scroll-margin-top: 20px; }

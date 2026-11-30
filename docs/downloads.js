@@ -1,8 +1,8 @@
+const repository = 'Gerson369/windows-desktop-widgets'
+const releasesApi = `https://api.github.com/repos/${repository}/releases`
+
 async function refreshDownloadLinks() {
-  const repository = 'Gerson369/windows-desktop-widgets'
-  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-    credentials: 'omit'
-  })
+  const response = await fetch(`${releasesApi}/latest`, { credentials: 'omit' })
   if (!response.ok) return
 
   const release = await response.json()
@@ -25,5 +25,33 @@ async function refreshDownloadLinks() {
   for (const label of document.querySelectorAll('[data-release-version]')) label.textContent = release.tag_name
 }
 
-// Both static links stay usable when the release API is offline or rate-limited.
-refreshDownloadLinks().catch(() => {})
+async function refreshDownloadCount() {
+  const counts = { setup: 0, portable: 0 }
+  let matchedAssets = 0
+  for (let page = 1; ; page++) {
+    const response = await fetch(`${releasesApi}?per_page=100&page=${page}`, { credentials: 'omit' })
+    if (!response.ok) return
+    const releases = await response.json()
+    for (const release of releases) {
+      if (release.draft !== false || release.prerelease !== false) continue
+      for (const asset of release.assets) {
+        const edition = /^windows-desktop-widgets-\d+\.\d+\.\d+-x64-(setup|portable)\.exe$/.exec(asset.name)?.[1]
+        if (!edition || asset.state !== 'uploaded') continue
+        if (!Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return
+        counts[edition] += asset.download_count
+        matchedAssets++
+      }
+    }
+    if (releases.length < 100) break
+  }
+  if (!matchedAssets) return
+
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  document.querySelector('[data-download-total]').textContent =
+    `累计下载 ${(counts.setup + counts.portable).toLocaleString('zh-CN')} 次`
+  document.querySelector('[data-download-details]').textContent =
+    `安装版 ${counts.setup.toLocaleString('zh-CN')} 次 · 免安装版 ${counts.portable.toLocaleString('zh-CN')} 次 · GitHub 历次正式版合计 · 统计于 ${date}`
+}
+
+// A failed request leaves its own published fallback in place.
+Promise.allSettled([refreshDownloadLinks(), refreshDownloadCount()])
