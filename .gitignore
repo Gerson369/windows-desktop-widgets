@@ -25,6 +25,7 @@
 /docs/site/*
 !/docs/site/icon.png
 !/docs/site/desktop-wallpaper.webp
+!/docs/site/download-baseline.json
 
 # Generated binaries, local state and credentials are never source assets.
 **/node_modules/

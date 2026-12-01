@@ -20,7 +20,9 @@ const assets = downloadUrls('2.10.0').map((url, index) => ({
 }))
 const release = { tag_name: 'v2.10.0', draft: false, prerelease: false, assets }
 
-async function loadPage(response, countPages = []) {
+const baseline = { startedAt: '2026-12-01T04:00:00Z', setup: { 1: 3 }, portable: { 2: 4 } }
+
+async function loadPage(response, countPages = [], startingCounts = baseline) {
   const urls = downloadUrls('2.9.1')
   const links = editions.map((edition, i) => ({ dataset: { download: edition }, href: urls[i] }))
   const label = { textContent: 'v2.9.1' }
@@ -28,6 +30,9 @@ async function loadPage(response, countPages = []) {
   const stats = { '[data-download-total]': { textContent: initialTotal }, '[data-download-details]': { textContent: initialDetails } }
   const document = { querySelectorAll: selector => elements[selector], querySelector: selector => stats[selector] }
   const fetch = async url => {
+    if (url === './site/download-baseline.json') return {
+      ok: startingCounts !== null, json: async () => startingCounts
+    }
     if (url.endsWith('/latest')) return response
     const page = Number(new URL(url).searchParams.get('page'))
     const releases = countPages[page - 1]
@@ -67,12 +72,14 @@ const countedRelease = {
   ]
 }
 
-test('totals only Windows packages across complete pages, counting overlapping asset IDs once', async () => {
+test('counts gains and newly published assets across complete pages, counting overlapping IDs once', async () => {
   const firstPage = [countedRelease, ...Array(99).fill({ ...countedRelease, prerelease: true })]
-  const olderRelease = { ...release, assets: [{ ...assets[0], id: 3, download_count: 5 }] }
-  const { total, details } = await loadPage({ ok: false }, [firstPage, [countedRelease, olderRelease, { ...countedRelease, draft: true }]])
-  assert.equal(total, 'GitHub 正式版累计下载 12 次')
-  assert.equal(details, '安装版 8 次 · 免安装版 4 次')
+  const newRelease = { ...release, assets: [{ ...assets[0], id: 3, download_count: 5 }] }
+  const start = { ...baseline, portable: { 2: 2, 99: 200 } } // Asset 99 has been taken down.
+  const draft = { ...newRelease, draft: true, assets: [{ ...assets[0], id: 4, download_count: 100 }] }
+  const { total, details } = await loadPage({ ok: false }, [firstPage, [countedRelease, newRelease, draft]], start)
+  assert.match(total, /新增下载 7 次$/)
+  assert.match(details, /安装版 5 次 · 免安装版 2 次/)
 })
 
 test('shows no number when a later stats page is rate limited', async () => {
@@ -82,13 +89,21 @@ test('shows no number when a later stats page is rate limited', async () => {
   assert.deepEqual(page.downloads, { urls: downloadUrls('2.10.0'), version: 'v2.10.0' })
 })
 
-test('shows a genuine zero and withholds a total when a package count is missing', async () => {
-  const zero = { ...release, assets: assets.map(asset => ({ ...asset, download_count: 0 })) }
-  const page = await loadPage({ ok: false }, [[zero]])
-  assert.equal(page.total, 'GitHub 正式版累计下载 0 次')
-  assert.equal(page.details, '安装版 0 次 · 免安装版 0 次')
-  const incomplete = { ...release, assets: [zero.assets[0], assets[1]] }
+test('shows zero new downloads when positive lifetime counts match the starting record', async () => {
+  const page = await loadPage({ ok: false }, [[countedRelease]])
+  assert.match(page.total, /新增下载 0 次$/)
+  assert.match(page.details, /安装版 0 次 · 免安装版 0 次/)
+  assert.match(page.details, /12:00/)
+})
+
+test('withholds the total for missing counts, stale upstream counts or an unavailable starting record', async () => {
+  const incomplete = { ...release, assets: [countedRelease.assets[0], assets[1]] }
   const missing = await loadPage({ ok: false }, [[incomplete]])
   assert.equal(missing.total, '下载统计暂不可用')
   assert.equal(missing.details, initialDetails)
+  const stale = { ...release, assets: [{ ...assets[0], download_count: 2 }, { ...assets[1], download_count: 10 }] }
+  assert.equal((await loadPage({ ok: false }, [[stale]])).total, initialTotal)
+  for (const invalid of [null, { ...baseline, portable: null }, { ...baseline, setup: { 1: -1 } }]) {
+    assert.equal((await loadPage({ ok: false }, [[countedRelease]], invalid)).total, initialTotal)
+  }
 })
