@@ -27,31 +27,32 @@ async function refreshDownloadLinks() {
 
 async function refreshDownloadCount() {
   const counts = { setup: 0, portable: 0 }
-  let matchedAssets = 0
+  const countedIds = new Set()
   for (let page = 1; ; page++) {
-    const response = await fetch(`${releasesApi}?per_page=100&page=${page}`, { credentials: 'omit' })
+    const response = await fetch(`${releasesApi}?per_page=100&page=${page}`, { credentials: 'omit', cache: 'no-store' })
     if (!response.ok) return
     const releases = await response.json()
+    if (!Array.isArray(releases)) return
     for (const release of releases) {
-      if (release.draft !== false || release.prerelease !== false) continue
+      if (release?.draft === true || release?.prerelease === true) continue
+      if (release?.draft !== false || release?.prerelease !== false || !Array.isArray(release.assets)) return
       for (const asset of release.assets) {
         const edition = /^windows-desktop-widgets-\d+\.\d+\.\d+-x64-(setup|portable)\.exe$/.exec(asset.name)?.[1]
         if (!edition || asset.state !== 'uploaded') continue
-        if (!Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return
+        if (!Number.isSafeInteger(asset.id) || !Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return
+        if (countedIds.has(asset.id)) continue
+        countedIds.add(asset.id)
         counts[edition] += asset.download_count
-        matchedAssets++
       }
     }
     if (releases.length < 100) break
   }
-  if (!matchedAssets) return
+  if (!countedIds.size) return
 
-  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
   document.querySelector('[data-download-total]').textContent =
-    `累计下载 ${(counts.setup + counts.portable).toLocaleString('zh-CN')} 次`
+    `GitHub 正式版累计下载 ${(counts.setup + counts.portable).toLocaleString('zh-CN')} 次`
   document.querySelector('[data-download-details]').textContent =
-    `安装版 ${counts.setup.toLocaleString('zh-CN')} 次 · 免安装版 ${counts.portable.toLocaleString('zh-CN')} 次 · GitHub 历次正式版合计 · 统计于 ${date}`
+    `安装版 ${counts.setup.toLocaleString('zh-CN')} 次 · 免安装版 ${counts.portable.toLocaleString('zh-CN')} 次`
 }
 
-// A failed request leaves its own published fallback in place.
 Promise.allSettled([refreshDownloadLinks(), refreshDownloadCount()])
