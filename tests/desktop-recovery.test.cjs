@@ -67,25 +67,71 @@ test('collection readiness accepts an explicit fallback but rejects missing inve
 })
 
 
-test('tray click, double-click and menu reopen the assistant rather than only the collection panel', async()=>{
- const declaration=findNode(mainAst,node=>ts.isVariableDeclaration(node) && node.name.getText(mainAst)==='createTray')
- const handlers={},opened=[],notifications=[]
- let menu
- class Tray { setToolTip(){} setContextMenu(value){menu=value} on(event,callback){handlers[event]=callback} }
- class Notification { constructor(value){notifications.push(value)} show(){} }
- const icon={isEmpty:()=>false,resize:()=>icon}
- const context={module:{exports:null},tray:null,Tray,Notification,nativeImage:{createFromPath:()=>icon,createEmpty:()=>icon,createFromDataURL:()=>icon},
-  appIconPath:()=> 'resources/tray-icon.png',existsSync:()=>true,Menu:{buildFromTemplate:items=>items},
-  store:{data:{settings:{desktopCollected:false}}},showMainWindow:async section=>{opened.push(section)},
-  setInterval:()=>({unref(){}}),console}
- vm.runInNewContext(ts.transpileModule(declaration.parent.getText(mainAst)+';module.exports=createTray',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context)
- context.module.exports()
- handlers.click();handlers['double-click']();menu[0].click()
- await Promise.resolve()
- assert.deepEqual(opened,['todos','todos','todos'])
- assert.equal(menu[0].label,'打开桌面搭子')
- context.showMainWindow=async()=>{throw Error('save unavailable')}
- handlers.click();await Promise.resolve();await Promise.resolve()
- assert.equal(notifications.length,1)
- assert.equal(notifications[0].title,'桌面搭子未能打开')
+function trayFixture() {
+  const handlers = {}, opened = [], notifications = [], changes = []
+  const store = {
+    data: { appIcon: 'organizer', settings: { desktopCollected: false } },
+    update: async change => change(store.data)
+  }
+  class Tray {
+    setToolTip() {}
+    setContextMenu(menu) { this.menu = menu }
+    setImage(image) { changes.push(['tray', image.style]) }
+    on(event, callback) { handlers[event] = callback }
+  }
+  class Notification {
+    constructor(value) { notifications.push(value) }
+    show() {}
+  }
+  const context = {
+    store, Tray, Notification, tray: null, console,
+    appIconPath: (style = store.data.appIcon) => style,
+    nativeImage: { createFromPath: style => ({ style, isEmpty: () => false, resize() { return this } }) },
+    Menu: { buildFromTemplate: items => items },
+    BrowserWindow: { getAllWindows: () => [{setIcon: image => changes.push(['window', image.style])}] },
+    broadcastData: () => changes.push(['broadcast', store.data.appIcon]),
+    showMainWindow: async section => opened.push(section),
+    setInterval: () => ({ unref() {} })
+  }
+  const names = ['loadAppIcon', 'applyNativeAppIcon', 'changeAppIcon', 'trayIconChoice', 'openAssistantFromTray', 'updateTrayMenu', 'createTray']
+  const declarations = names.map(name => findNode(mainAst, node =>
+    ts.isVariableDeclaration(node) && node.name.getText(mainAst) === name).parent.getText(mainAst))
+  const source = declarations.join(';\n') + ';createTray()'
+  vm.runInNewContext(ts.transpileModule(source, {compilerOptions: { target: ts.ScriptTarget.ES2022 }}).outputText, context)
+  return { context, handlers, opened, notifications, changes }
+}
+
+test('tray click, double-click and menu reopen the assistant rather than only the collection panel', async () => {
+  const {context, handlers, opened, notifications} = trayFixture()
+  handlers.click()
+  handlers['double-click']()
+  context.tray.menu[0].click()
+  await Promise.resolve()
+  assert.deepEqual(opened, ['todos', 'todos', 'todos'])
+  assert.equal(context.tray.menu[0].label, '打开桌面搭子')
+  context.showMainWindow = async () => { throw Error('save unavailable') }
+  handlers.click()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(notifications.length, 1)
+  assert.equal(notifications[0].title, '桌面搭子未能打开')
+})
+
+test('tray icon choice updates live surfaces only after saving and rebuilds the radio menu on failure', async () => {
+  const {context, handlers, notifications, changes} = trayFixture()
+  const choices = () => context.tray.menu.find(item => item.label === '更换图标').submenu
+  const selected = () => Array.from(choices().filter(item => item.checked), item => item.label)
+  handlers['right-click']()
+  assert.deepEqual(selected(), ['收纳托'])
+  assert.deepEqual(Array.from(choices(), item => item.type), ['radio', 'radio'])
+  await choices().find(item => item.label === '桌面小窗').click()
+  assert.equal(context.store.data.appIcon, 'window')
+  assert.deepEqual(selected(), ['桌面小窗'])
+  assert.deepEqual(changes, [['tray','window'], ['window','window'], ['broadcast','window']])
+
+  context.store.update = async () => { throw Error('disk full') }
+  await choices().find(item => item.label === '收纳托').click()
+  assert.deepEqual(selected(), ['桌面小窗'])
+  assert.equal(changes.length, 3)
+  assert.equal(notifications[0].title, '图标更换失败')
 })

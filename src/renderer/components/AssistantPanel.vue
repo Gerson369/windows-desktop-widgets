@@ -7,6 +7,7 @@ import { assistantTools, assistantDetailTools, type AssistantToolId } from '../.
 import { useDesktopDrag } from '../useDesktopDrag'
 import { useWidgetHover } from '../useWidgetHover'
 import AssistantIcon from './AssistantIcon.vue'
+import WidgetAppIcon from './WidgetAppIcon.vue'
 import DesktopModule from './DesktopModule.vue'
 import SuiteWidget from './SuiteWidget.vue'
 import SettingsPanel from './SettingsPanel.vue'
@@ -71,7 +72,7 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEvent
 <template>
   <main class="assistant-panel" :class="{ 'is-settings': settingsOpen }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
     <header class="module-header assistant-header" @pointerdown="drag.start" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
-      <AssistantIcon name="layout"/><b>{{settingsOpen ? '助手设置' : '桌面搭子'}}</b>
+      <WidgetAppIcon :style-id="data?.appIcon"/><b>{{settingsOpen ? '助手设置' : '桌面搭子'}}</b>
       <button :title="collapsed ? '展开' : '收起'" :aria-label="collapsed ? '展开桌面搭子' : '收起桌面搭子'" @click="toggleCollapsed"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>
       <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
     </header>

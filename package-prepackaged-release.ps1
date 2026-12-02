@@ -37,7 +37,9 @@ New-Item -ItemType Directory -Path (Join-Path $resources 'native') -Force | Out-
 Copy-Item -LiteralPath (Join-Path $source 'native\UpdateHelper\GersonUpdateHelper.exe') -Destination (Join-Path $resources 'native\GersonUpdateHelper.exe')
 Copy-Item -LiteralPath (Join-Path $source 'native\DesktopLayoutBridge\GersonDesktopLayoutBridge.exe') -Destination (Join-Path $resources 'native\GersonDesktopLayoutBridge.exe')
 Copy-Item -LiteralPath (Join-Path $source 'native\DesktopHostBridge\GersonDesktopHostBridge.exe') -Destination (Join-Path $resources 'native\GersonDesktopHostBridge.exe')
-Copy-Item -LiteralPath (Join-Path $source 'resources\tray-icon.png') -Destination (Join-Path $resources 'tray-icon.png')
+foreach ($iconName in @('tray-icon.png', 'tray-icon-window.png')) {
+  Copy-Item -LiteralPath (Join-Path $source "resources\$iconName") -Destination (Join-Path $resources $iconName)
+}
 & node.exe (Join-Path $source 'node_modules\@electron\asar\bin\asar.js') pack $staging (Join-Path $resources 'app.asar')
 if ($LASTEXITCODE -ne 0) { throw 'ASAR 打包失败。' }
 & (Join-Path $source 'node_modules\.bin\electron-builder.cmd') --projectDir $source --prepackaged $prepackaged --win nsis portable --x64 "--config.directories.output=$workspace\release"

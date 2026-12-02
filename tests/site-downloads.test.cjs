@@ -9,6 +9,7 @@ const html = readFileSync(join(__dirname, '../docs/index.html'), 'utf8')
 const initialTotal = html.match(/data-download-total>([^<]*)</)[1]
 const initialDetails = html.match(/data-download-details>([^<]*)</)[1]
 const editions = ['setup', 'portable']
+const packageVersion = require('../package.json').version
 
 function downloadUrls(version) {
   return editions.map(edition =>
@@ -23,9 +24,10 @@ const release = { tag_name: 'v2.10.0', draft: false, prerelease: false, assets }
 const baseline = { startedAt: '2026-12-01T04:00:00Z', setup: { 1: 3 }, portable: { 2: 4 } }
 
 async function loadPage(response, countPages = [], startingCounts = baseline) {
-  const urls = downloadUrls('2.9.1')
-  const links = editions.map((edition, i) => ({ dataset: { download: edition }, href: urls[i] }))
-  const label = { textContent: 'v2.9.1' }
+  const links = Array.from(html.matchAll(/data-download="([^"]+)" href="([^"]+)"/g), ([, edition, href]) => ({
+    dataset: { download: edition }, href
+  }))
+  const label = { textContent: html.match(/data-release-version>([^<]+)</)[1] }
   const elements = { 'a[data-download]': links, '[data-release-version]': [label] }
   const stats = { '[data-download-total]': { textContent: initialTotal }, '[data-download-details]': { textContent: initialDetails } }
   const document = { querySelectorAll: selector => elements[selector], querySelector: selector => stats[selector] }
@@ -54,14 +56,14 @@ test('switches both downloads and the version label to a complete release', asyn
 
 test('keeps both static downloads when GitHub rate-limits requests', async () => {
   const page = await loadPage({ ok: false, status: 403 })
-  assert.deepEqual(page.downloads, { urls: downloadUrls('2.9.1'), version: 'v2.9.1' })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
   assert.equal(page.total, '下载统计暂不可用')
   assert.doesNotMatch(page.details, /\d/)
 })
 
 test('keeps both static downloads until the portable asset is uploaded', async () => {
   const page = await loadPage({ ok: true, json: async () => ({ ...release, assets: assets.slice(0, 1) }) })
-  assert.deepEqual(page.downloads, { urls: downloadUrls('2.9.1'), version: 'v2.9.1' })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
 })
 
 const countedRelease = {

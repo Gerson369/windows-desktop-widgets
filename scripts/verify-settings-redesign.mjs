@@ -138,7 +138,8 @@ try {
   await clickText(assistant, '.drinking-modes button', '固定间隔')
   await until(async () => !(await get()).settings.hydrationPlan.enabled)
   assert.equal(await assistant(`document.querySelector('#hydration-goal').value === '2000' && document.querySelector('#hydration-cup').value === '300' && Boolean(document.querySelector('[aria-label="喝水间隔分钟"]'))`), true)
-  assert.equal(await assistant(`Boolean(document.querySelector('#hydration-start') || document.querySelector('#hydration-end'))`), false)
+  assert.equal(await assistant(`document.querySelector('#hydration-start').value`), '09:30')
+  assert.equal(await assistant(`document.querySelector('#hydration-end').value`), (await get()).settings.hydrationPlan.end)
   await clickText(assistant, '.drinking-modes button', '每日计划')
   await until(async () => (await get()).settings.hydrationPlan.enabled)
   check('Health goal and cup capacity are shared by both modes; daily mode shows the automatic schedule and fixed mode shows its interval.')
@@ -275,8 +276,9 @@ try {
     assert.equal(style.selection, 'rgba(0, 0, 0, 0)', JSON.stringify(style))
     assert.equal(style.userSelect, 'none', JSON.stringify(style))
   }
-  assert.equal(await health(`document.querySelector('.reservoir-fill').getAttribute('fill')`), '#78cbdc')
-  assert.equal(await health(`document.querySelector('.spine-visual rect').getAttribute('fill')`), 'currentColor')
+  assert.equal(await health(`document.querySelector('.reservoir-fill rect').getAttribute('fill')`), 'url(#health-glass-water)')
+  assert.ok(await health(`document.querySelectorAll('#health-glass-water stop').length>1`))
+  assert.equal(await health(`document.querySelector('.spine-visual .vertebra-shape').getAttribute('fill')`), 'currentColor')
   report.healthStyles = healthStyles
   await screenshot(healthPage, 'health-widget')
   assert.equal(await fs.readFile(fixturePath, 'utf8'), fixtureText)

@@ -74,6 +74,35 @@ test('invalid goal drafts stay editable and never reach the save API', async () 
   assert.equal(editor.props.data.hydrationDay.consumedMl, 750)
 })
 
+test('cup prompts follow the recordable amount before, during and after a daily plan', async () => {
+  const { state, props } = await goalEditor()
+  const now = new Date(2026, 10, 15, 18).getTime()
+  state.now.value = now
+  const clock = { startedAt: now - 900000, dueAt: now + 900000, intervalMinutes: 30 }
+  function setCup(status, hydration, consumedMl = 750) {
+    state.snapshot.value = { state: { hydration }, now, paused: false, hydrationPlan: {
+      ...props.data.settings.hydrationPlan, consumedMl, status, nextCupMl: 250, restingProgress: 0
+    } }
+  }
+  for (const [status, reminder] of [
+    ['before', '今日喝水计划 09:00 开始'], ['ended', '今日计划提醒已结束'],
+    ['complete', '今日饮水目标已完成'], ['active', '今天没有后续喝水计时']
+  ]) {
+    setCup(status, status === 'complete' ? clock : undefined, status === 'complete' ? 2000 : 750)
+    assert.equal(state.currentCupMl.value, 0)
+    assert.equal(state.cupActionLabel.value, '杯中暂无水')
+    assert.equal(state.label('hydration'), reminder)
+    await state.complete('hydration')
+    assert.equal(state.error.value, '')
+  }
+  // A running cup can still contain water when the last reminder outlives the schedule.
+  for (const status of ['active', 'ended']) {
+    setCup(status, clock)
+    assert.equal(state.cupHasRecordableWater.value, true)
+    assert.equal(state.cupActionLabel.value, '点击记录杯中的 125 ml')
+  }
+})
+
 test('valid boundary and ordinary goals save as numbers without a second status read', async () => {
   for (const [draft, expected] of [['500', 500], ['2500', 2500], ['5000', 5000], [' 2000 ', 2000]]) {
     const editor = await goalEditor()

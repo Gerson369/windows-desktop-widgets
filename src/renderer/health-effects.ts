@@ -12,15 +12,19 @@ export function healthEffects(percent: number, overdue: boolean) {
   return { color, severity, spill: Math.min(1, excess), flood: panelFloodLevel(percent, overdue, 0), separation: fallenCount / 10, looseness }
 }
 export function spineSegments(progress: number, separation: number, looseness = 0) {
-  const bend = progress * 10
-  const separatedCount = Math.ceil(separation * 10)
-  return Array.from({ length: 10 }, (_, i) => {
-    const t = i / 9, separated = separation > 0 && i < separatedCount
-    const amount = separated ? separation : 0
-    const height = 3 - 1.2 * amount
-    const y = (7 + i * 4.3) * (1 - amount) + (4 + t * (47 - height)) * amount
-    const angle = i === 0 || i === 9 ? 0 : -Math.atan(bend * Math.PI * Math.cos(t * Math.PI) / 42.3) * 180 / Math.PI + (i % 2 ? 1 : -1) * amount * 14
-    return { x: Math.max(5, Math.min(28, 17 + bend * Math.sin(t * Math.PI) + (i % 2 ? 1 : -1) * amount * 3)), y, height, angle, separated, looseness: separated ? 1 : i === separatedCount ? looseness : 0 }
+  const fallenCount = Math.round(separation * 10)
+  return Array.from({ length: 10 }, (_, index) => {
+    const t = index / 9
+    const phase = 2.25 * Math.PI * t - .07
+    const x = 14.55 - 1.85 * Math.cos(phase)
+    const y = 4.35 + index * 5.11
+    const slope = 1.85 * 2.25 * Math.PI * Math.sin(phase) / (9 * 5.11)
+    return {
+      x, y, widthScale: .86 + .26 * t, heightScale: .91 + .1 * t,
+      angle: -Math.atan(slope) * 180 / Math.PI * .58, separated: index < fallenCount,
+      lit: index >= 10 - Math.round(progress * 10),
+      looseness: index === fallenCount ? looseness : 0
+    }
   })
 }
 

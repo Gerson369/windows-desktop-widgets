@@ -4,6 +4,7 @@ import { toolbox } from '../toolbox'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DesktopZoneWindow from './DesktopZoneWindow.vue'
 import AssistantIcon from './AssistantIcon.vue'
+import WidgetAppIcon from './WidgetAppIcon.vue'
 import { useDesktopDrag } from '../useDesktopDrag'
 import { useWidgetHover } from '../useWidgetHover'
 const titleDrag=useDesktopDrag()
@@ -358,7 +359,7 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
 <template>
   <main class="desktop-collection" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
     <header class="module-header collection-header" @pointerdown="!props.embedded && titleDrag.start($event)" @pointermove="titleDrag.move" @pointerup="titleDrag.finish" @pointercancel="titleDrag.finish" @lostpointercapture="titleDrag.finish">
-      <AssistantIcon name="layout"/><b>桌面收纳</b><span class="total-count">{{ tabs.find(tab => tab.id === 'all')?.items.length || 0 }}</span>
+      <WidgetAppIcon :style-id="data?.appIcon"/><b>桌面收纳</b><span class="total-count">{{ tabs.find(tab => tab.id === 'all')?.items.length || 0 }}</span>
       <button class="collect-button header-action" :disabled="busy || progress.busy" :aria-label="data?.settings.desktopCollected ? '重新整理' : '收纳桌面'" :title="busy ? '正在整理…' : data?.settings.desktopCollected ? '重新整理' : '收纳桌面'" @click="perform(collect)"><AssistantIcon name="refresh"/></button>
       <button class="header-action" aria-label="显示原桌面" title="显示原桌面" :disabled="busy || !data?.settings.desktopCollected" @click="perform(release)"><AssistantIcon name="desktop"/></button>
       <button class="collapse-button" :aria-label="collapsed ? '展开收纳框' : '收起收纳框'" :title="collapsed ? '展开' : '收起'" @click="perform(toggleCollapsed)"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>

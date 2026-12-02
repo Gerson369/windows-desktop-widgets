@@ -6,10 +6,10 @@ import { readFile, stat } from 'node:fs/promises'
 import { publicText } from './public-request'
 import { cityWeather, searchCities } from './weather-service'
 import { readMetrics } from './device-metrics'
-import { hydrationDayAt, hydrationPlanSnapshot, hydrationPlanClock, overdueHydrationClock, validateHydrationPlan, recordHydration, hydrationCupCapacity } from './hydration-plan'
+import { hydrationDayAt, hydrationPlanSnapshot, hydrationPlanClock, overdueHydrationClock, isHydrationReminderTime, validateHydrationPlan, recordHydration } from './hydration-plan'
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, shell, Tray } from 'electron'
 import { basename, extname, isAbsolute, join } from 'node:path'
-import { existsSync } from 'node:fs'
+import type { AppIconStyle } from '../shared/app-icon'
 import { createId, defaultData, type AppData, type AppSettings, type DesktopIconArrangePlan, type DesktopModule, type DesktopZone, type InboxItem, type MappingItem, type OrganizerRule, type StickyNote, type StorageItem, type TodoItem } from './types'
 import { store } from './store'
 import { synchronizeDesktopGroups, selectVisibleDesktopItems, canReuseDesktopInventory, desktopCoverageProblems, migrateDesktopCollection, placeStartupWidgets, desktopItemTargetZone } from './desktop-widgets'
@@ -18,6 +18,7 @@ import { dockedWidgetBounds, findWidgetDock, fitDockedParent } from './widget-do
 import { bindRoundedWidgetShape } from './widget-window-shape'
 import { noteContent, noteContentLimit } from '../shared/note-content'
 import { registerAppUpdates } from './app-update-ipc'
+import { registerDesktopShortcut } from './desktop-shortcut'
 import { normalizeCollectionSorts, normalizeCollectionRules, type CollectionProgress } from './desktop-collection'
 import { dueTodoReminders, validateTodoReminder } from './todo-reminders'
 import { renameCollectedFile } from './file-rename'
@@ -93,6 +94,7 @@ if (isDevelopment && process.env.GERSON_E2E_DEBUG === '1') {
 }
 const isolatedTest = isDevelopment && process.env.GERSON_E2E_DEBUG==='1' && process.env.GERSON_E2E_DATA_DIRECTORY && isAbsolute(process.env.GERSON_E2E_DATA_DIRECTORY)
 if(isolatedTest) app.setPath('userData',process.env.GERSON_E2E_DATA_DIRECTORY!)
+const testDesktop = isolatedTest && isAbsolute(process.env.GERSON_E2E_DESKTOP_DIRECTORY || '') ? process.env.GERSON_E2E_DESKTOP_DIRECTORY : undefined
 const skipTestDesktop = Boolean(isolatedTest && process.env.GERSON_E2E_SKIP_DESKTOP==='1')
 if (!app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', () => {
@@ -158,13 +160,17 @@ const loadRenderer = async (window: BrowserWindow, query?: Record<string, string
   } else await window.loadFile(join(__dirname, '../renderer/index.html'), query ? { query } : undefined)
 }
 
-const appIconPath = (): string => app.isPackaged ? join(process.resourcesPath, 'tray-icon.png') : join(app.getAppPath(), 'resources', 'tray-icon.png')
+const appIconPath = (style: AppIconStyle = store.data.appIcon): string =>
+  join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
+    style === 'window' ? 'tray-icon-window.png' : 'tray-icon.png')
+
+const createAppWindow = (options: Electron.BrowserWindowConstructorOptions): BrowserWindow =>
+  new BrowserWindow({ ...options, icon: appIconPath() })
 
 const createMainWindow = async (): Promise<BrowserWindow> => {
   const settings = store.data.settings
-  const window = new BrowserWindow({
+  const window = createAppWindow({
     ...getPanelBounds(settings),
-    icon: appIconPath(),
     minWidth: 380,
     minHeight: 420,
     show: false,
@@ -230,7 +236,7 @@ const showQuickSearchWindow = async (): Promise<void> => {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   const width = Math.min(720, Math.max(520, display.width - 40))
   const height = 460
-  const window = new BrowserWindow({
+  const window = createAppWindow({
     x: Math.round(display.x + (display.width - width) / 2),
     y: Math.max(display.y + 36, Math.round(display.y + (display.height - height) / 4)),
     width,
@@ -377,7 +383,7 @@ const refreshDesktopModules = async (): Promise<void> => {
     let window = desktopModuleWindows.get(module.id)
     if ((!module.visible || widgetsTemporarilyHidden) && (!window || window.isDestroyed())) continue
     if (!window || window.isDestroyed()) {
-      window = new BrowserWindow({
+      window = createAppWindow({
         ...desktopModuleBounds(module),
         frame: false,
         transparent: true,
@@ -559,7 +565,7 @@ const startRegionCapture = async (): Promise<void> => {
   }
   mainWindow?.setOpacity(previousOpacity)
   mainWindow?.hide()
-  const overlay = new BrowserWindow({
+  const overlay = createAppWindow({
     x: display.bounds.x,
     y: display.bounds.y,
     width: display.bounds.width,
@@ -641,7 +647,7 @@ const showFloatingNote = async (id: string, focus = true): Promise<StickyNote> =
   }
   if (!note.floating) await saveNoteState(id, { floating: true })
   const current = store.data.notes.find((item) => item.id === id)!
-  const window = new BrowserWindow({
+  const window = createAppWindow({
     ...noteBounds(current),
     minWidth: 220,
     minHeight: 170,
@@ -693,35 +699,63 @@ const closeAllNoteWindows = (): void => {
   noteWindows.clear()
 }
 
+const loadAppIcon = (): Electron.NativeImage => {
+  const image = nativeImage.createFromPath(appIconPath())
+  if (!image.isEmpty()) return image
+  const defaultIcon = nativeImage.createFromPath(appIconPath('organizer'))
+  return defaultIcon.isEmpty() ? nativeImage.createFromDataURL('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDMyIDMyIj48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHJ4PSI5IiBmaWxsPSIjNTc3N0Q4Ii8+PHRleHQgeD0iMTYiIHk9IjIyIiBmaWxsPSJ3aGl0ZSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXdlaWdodD0iNzAwIiBmb250LXNpemU9IjE4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5HPC90ZXh0Pjwvc3ZnPg==') : defaultIcon
+}
+
+const applyNativeAppIcon = (): void => {
+  const image = loadAppIcon()
+  tray?.setImage(image.resize({ width: 32, height: 32 }))
+  for (const window of BrowserWindow.getAllWindows()) window.setIcon(image)
+  updateTrayMenu()
+}
+
+const changeAppIcon = async (style: AppIconStyle): Promise<void> => {
+  if (style === store.data.appIcon) return
+  if (nativeImage.createFromPath(appIconPath(style)).isEmpty()) throw new Error('图标文件无法读取。')
+  await store.update(draft => { draft.appIcon = style })
+  applyNativeAppIcon()
+  broadcastData()
+}
+
+const trayIconChoice = (style: AppIconStyle, label: string): Electron.MenuItemConstructorOptions => ({
+  label, type: 'radio', checked: style === store.data.appIcon,
+  click: () => changeAppIcon(style).catch(error => {
+    updateTrayMenu()
+    new Notification({ title: '图标更换失败', body: error instanceof Error ? error.message : '请稍后重试。' }).show()
+  })
+})
+
+const openAssistantFromTray = (): void => {
+  void showMainWindow('todos').catch(error => {
+    new Notification({ title: '桌面搭子未能打开', body: error instanceof Error ? error.message : '请稍后重试。' }).show()
+  })
+}
+
+const updateTrayMenu = (): void => {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: '打开桌面搭子', click: openAssistantFromTray },
+    { label: store.data.settings.desktopCollected ? '停止收纳，显示原桌面' : '自动收纳桌面', click: () => { void (store.data.settings.desktopCollected ? stopDesktopCollection() : startDesktopCollection()).catch(error => { new Notification({ title: '桌面收纳未完成', body: error.message }).show() }) } },
+    { label: '刷新文件分类', click: () => { void refreshDesktopGroups().catch(console.error) } },
+    { label: '设置与布局恢复', click: () => { void showMainWindow('settings') } },
+    { label: '喝水与久坐提醒', click: () => { void showMainWindow('reminders') } },
+    { label: '更换图标', submenu: [trayIconChoice('organizer', '收纳托'), trayIconChoice('window', '桌面小窗')] },
+    { type: 'separator' },
+    { label: '退出', click: () => { quitting = true; app.quit() } }
+  ]))
+}
+
 const createTray = (): void => {
-  // Windows 托盘优先使用实体 PNG；app.getAppPath() 在发布包中指向 app.asar，不能据此拼接 resources。
-  const iconPath = appIconPath()
-  const preferredIcon = existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty()
-  const fallbackIcon = nativeImage.createFromDataURL('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDMyIDMyIj48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHJ4PSI5IiBmaWxsPSIjNTc3N0Q4Ii8+PHRleHQgeD0iMTYiIHk9IjIyIiBmaWxsPSJ3aGl0ZSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXdlaWdodD0iNzAwIiBmb250LXNpemU9IjE4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5HPC90ZXh0Pjwvc3ZnPg==')
-  const trayIcon = preferredIcon.isEmpty() ? fallbackIcon : preferredIcon.resize({ width: 32, height: 32 })
-  tray = new Tray(trayIcon)
+  tray = new Tray(loadAppIcon().resize({ width: 32, height: 32 }))
   tray.setToolTip('桌面搭子')
-  const openAssistant = (): void => {
-    void showMainWindow('todos').catch(error => {
-      new Notification({ title: '桌面搭子未能打开', body: error instanceof Error ? error.message : '请稍后重试。' }).show()
-    })
-  }
-  const updateMenu = (): void => {
-    tray?.setContextMenu(Menu.buildFromTemplate([
-      { label: '打开桌面搭子', click: openAssistant },
-      { label: store.data.settings.desktopCollected ? '停止收纳，显示原桌面' : '自动收纳桌面', click: () => { void (store.data.settings.desktopCollected ? stopDesktopCollection() : startDesktopCollection()).catch(error => { new Notification({ title: '桌面收纳未完成', body: error.message }).show() }) } },
-      { label: '刷新文件分类', click: () => { void refreshDesktopGroups().catch(console.error) } },
-      { label: '设置与布局恢复', click: () => { void showMainWindow('settings') } },
-      { label: '喝水与久坐提醒', click: () => { void showMainWindow('reminders') } },
-      { type: 'separator' },
-      { label: '退出', click: () => { quitting = true; app.quit() } }
-    ]))
-  }
-  updateMenu()
-  tray.on('click', openAssistant)
-  tray.on('double-click', openAssistant)
-  tray.on('right-click', updateMenu)
-  setInterval(updateMenu, 20_000).unref()
+  updateTrayMenu()
+  tray.on('click', openAssistantFromTray)
+  tray.on('double-click', openAssistantFromTray)
+  tray.on('right-click', updateTrayMenu)
+  setInterval(updateTrayMenu, 20_000).unref()
 }
 
 const backupNativeDesktopLayout = async (snapshot?: Awaited<ReturnType<typeof readDesktopLayout>>): Promise<{ id: string; count: number }> => {
@@ -809,9 +843,9 @@ const stopDesktopCollection = async (showOriginalIcons = true): Promise<AppData>
 const refreshDesktopGroups = async (): Promise<AppData> => {
   const createdAt = new Date().toISOString()
   let items: import('./types').DesktopScanItem[] = []
-  if (isolatedTest && isAbsolute(process.env.GERSON_E2E_DESKTOP_DIRECTORY || '')) {
+  if (testDesktop) {
     // Capture real sample files without exposing the personal desktop in public screenshots.
-    items = (await scanDesktop(process.env.GERSON_E2E_DESKTOP_DIRECTORY!)).items
+    items = (await scanDesktop(testDesktop)).items
   } else if (process.platform === 'win32') {
     const roots = [desktopRoot(), ...(process.env.PUBLIC ? [join(process.env.PUBLIC, 'Desktop')] : [])]
     let missing = 0
@@ -998,7 +1032,7 @@ const wellnessFloodOrder = (): string[] => {
   ])
   return [...panels].filter(([, window]) => window && !window.isDestroyed() && window.isVisible()).map(([id]) => id)
 }
-const wellnessSnapshot = (): WellnessSnapshot => ({ undo: currentWellnessUndo(), state: wellnessReminderState, paused: wellnessPaused, now: wellnessPausedAt ?? Date.now(), hydrationPlan: hydrationPlanSnapshot(store.data.settings.hydrationPlan, store.data.hydrationDay, Date.now()), floodOrder: wellnessFloodOrder() })
+const wellnessSnapshot = (): WellnessSnapshot => ({ undo: currentWellnessUndo(), state: wellnessReminderState, paused: wellnessPaused, now: wellnessPausedAt ?? Date.now(), hydrationPlan: hydrationPlanSnapshot(store.data.settings.hydrationPlan, store.data.hydrationDay, Date.now(), wellnessReminderState.hydration), floodOrder: wellnessFloodOrder() })
 const publishWellness = (): void => {
   const snapshot = wellnessSnapshot()
   for (const window of [mainWindow, ...desktopModuleWindows.values(), ...desktopZoneWindows.values(), ...noteWindows.values()]) if (window && !window.isDestroyed()) window.webContents.send('wellness:changed', snapshot)
@@ -1016,14 +1050,15 @@ const advanceWellness = (now: number): void => {
   const result = tickReminders(settings, wellnessReminderState, now)
   wellnessReminderState = carriedHydration ? { ...result.state, hydration: carriedHydration } : result.state
   // Filling the cup is independent of notification delivery.
-  if (!store.data.settings.hydrationReminderEnabled && wellnessReminderState.hydration && result.due.includes('hydration')) wellnessReminderState.hydration.notified = previousHydration?.notified
-  if (!settings.hydrationReminderEnabled || !store.data.settings.hydrationReminderEnabled) { wellnessNotifications.get('hydration')?.close(); wellnessNotifications.delete('hydration') }
+  const allowHydrationNotification = settings.hydrationReminderEnabled && store.data.settings.hydrationReminderEnabled && isHydrationReminderTime(store.data.settings.hydrationPlan, now)
+  if (!allowHydrationNotification && wellnessReminderState.hydration && result.due.includes('hydration')) wellnessReminderState.hydration.notified = previousHydration?.notified
+  if (!allowHydrationNotification) { wellnessNotifications.get('hydration')?.close(); wellnessNotifications.delete('hydration') }
   for (const kind of result.due) {
-    if (kind === 'hydration' && !store.data.settings.hydrationReminderEnabled) continue
+    if (kind === 'hydration' && !allowHydrationNotification) continue
     if (!Notification.isSupported()) continue
     wellnessNotifications.get(kind)?.close()
     const notification = new Notification({
-      title: kind === 'hydration' ? '水杯满了，喝几口水吧' : '起来活动，让脊柱舒展一下',
+      title: kind === 'hydration' ? '到喝水时间了' : '起来活动，让脊柱舒展一下',
       body: kind === 'hydration' ? '点击通知查看水杯，点击水杯即可记录当前水量。' : '点击通知确认已活动，或推迟 10 分钟。',
       silent: !store.data.settings.healthSoundEnabled
     })
@@ -1128,7 +1163,7 @@ const advanceTodoReminders = async (now: number): Promise<void> => {
 const resetDirectoryWatchers = (): void => {
   directoryUnwatchers.forEach((stop) => stop())
   directoryUnwatchers = []
-  const sources = [desktopRoot(), ...(process.platform === 'win32' && process.env.PUBLIC ? [join(process.env.PUBLIC, 'Desktop')] : [])]
+  const sources = testDesktop ? [testDesktop] : [desktopRoot(), ...(process.platform === 'win32' && process.env.PUBLIC ? [join(process.env.PUBLIC, 'Desktop')] : [])]
   for (const source of new Set(sources)) directoryUnwatchers.push(watchDirectory(source, () => {
     sendToRenderer('files:changed', source)
     if (desktopSortTimer) clearTimeout(desktopSortTimer)
@@ -1158,8 +1193,10 @@ const requestSearchAuthorization = async (): Promise<boolean> => {
 }
 
 const registerIpc = (): void => {
+  const isSettingsWindow = (event: Electron.IpcMainInvokeEvent) => [mainWindow, desktopModuleWindows.get('todos')].some(window => window?.webContents === event.sender)
+  registerDesktopShortcut(isSettingsWindow, testDesktop)
   registerAppUpdates(
-    event => [mainWindow, desktopModuleWindows.get('todos')].some(window => window?.webContents === event.sender),
+    isSettingsWindow,
     restoreDesktopForQuit,
     () => {
       desktopReleased = false
@@ -1323,8 +1360,9 @@ const registerIpc = (): void => {
         const clock = wellnessReminderState.hydration
         const currentClock = clock && day.lastCupAt !== undefined && clock.startedAt < day.lastCupAt ? undefined : clock
         const visualNow = wellnessPausedAt ?? now
-        const water = hydrationReminderVisual({ state: { ...wellnessReminderState, hydration: currentClock }, paused: wellnessPaused, now: visualNow, hydrationPlan: hydrationPlanSnapshot(data.settings.hydrationPlan, day, now) }, visualNow)
-        if (amountMl > hydrationCupMl(hydrationCupCapacity(data.settings.hydrationPlan, day.consumedMl, currentClock), water.progress)) throw new Error('当前杯量已变化，请按水杯显示的水量重试。')
+        const plan = hydrationPlanSnapshot(data.settings.hydrationPlan, day, now, currentClock)
+        const water = hydrationReminderVisual({ state: { ...wellnessReminderState, hydration: currentClock }, paused: wellnessPaused, now: visualNow, hydrationPlan: plan }, visualNow)
+        if (amountMl > hydrationCupMl(plan.nextCupMl, water.progress)) throw new Error('当前杯量已变化，请按水杯显示的水量重试。')
         data.hydrationDay = next
         recorded = true
       })
@@ -1480,6 +1518,7 @@ const registerIpc = (): void => {
   ipcMain.handle('settings:reset', async () => {
     await releaseDesktop()
     const data = await store.reset()
+    applyNativeAppIcon()
     applySettings(data.settings)
     registerShortcuts()
     resetDirectoryWatchers()
@@ -1947,6 +1986,7 @@ const registerIpc = (): void => {
     if (result.canceled || !result.filePaths[0]) return null
     await releaseDesktop()
     const data = await store.importFrom(result.filePaths[0])
+    applyNativeAppIcon()
     applySettings(data.settings)
     registerShortcuts()
     resetDirectoryWatchers()

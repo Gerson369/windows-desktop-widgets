@@ -8,6 +8,10 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRender
 })
 
 const toolbox = {
+  desktopShortcut: {
+    get: () => invoke<boolean>('desktop-shortcut:get'),
+    set: (enabled: boolean) => invoke<boolean>('desktop-shortcut:set', enabled)
+  },
   appUpdate: {
     check: () => invoke<AppUpdateResult>('app-update:check'),
     install: () => invoke<AppUpdateResult>('app-update:install'),

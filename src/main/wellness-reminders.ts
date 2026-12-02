@@ -92,14 +92,23 @@ export function reminderVisual(clock: ReminderClock | undefined, now: number): {
   }
 }
 
-export function hydrationReminderVisual(snapshot: WellnessSnapshot, now: number): ReturnType<typeof reminderVisual> {
+export function hydrationReminderVisual(snapshot: WellnessSnapshot, now: number) {
   const plan = snapshot.hydrationPlan
-  if (plan?.status === 'complete') return { progress: 0, percent: 0, overdue: false, snoozed: false, minutes: 0 }
-  if (plan?.enabled && (plan.status !== 'active' || !snapshot.state.hydration)) {
-    if (plan.status === 'ended' && snapshot.state.hydration) return reminderVisual(snapshot.state.hydration, now)
-    if (plan.restingClock) return reminderVisual(plan.restingClock, now)
-    const progress = plan.restingProgress
-    return { progress, percent: reminderPercent(progress), overdue: false, snoozed: false, minutes: 0 }
+  if (plan?.status === 'complete') return { progress: 0, percent: 0, cupPercent: 0, overdue: false, snoozed: false, minutes: 0 }
+  let clock = snapshot.state.hydration
+  const portion = plan && plan.cupMl > 0 ? Math.min(1, plan.nextCupMl / plan.cupMl) : 1
+  if (plan?.enabled && (plan.status !== 'active' || !clock)) {
+    if (!(plan.status === 'ended' && clock)) clock = plan.restingClock
+    if (!clock) {
+      const progress = plan.restingProgress
+      return { progress, percent: reminderPercent(progress), cupPercent: progress * portion * 100, overdue: false, snoozed: false, minutes: 0 }
+    }
   }
-  return reminderVisual(snapshot.state.hydration, now)
+  const state = reminderVisual(clock, now)
+  const duration = clock ? clock.dueAt - clock.startedAt : 0
+  const elapsed = clock && duration > 0 ? Math.max(0, (now - clock.startedAt) / duration) : 0
+  const progress = Math.min(1, elapsed)
+  // A partial serving stops at its actual level, even after the reminder is overdue.
+  const cupPercent = portion === 1 && state.overdue ? elapsed * 100 : progress * portion * 100
+  return { ...state, progress, percent: reminderPercent(elapsed), cupPercent }
 }

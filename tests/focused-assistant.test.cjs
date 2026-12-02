@@ -32,9 +32,29 @@ test('fixed water portions divide remaining water over reminders from the curren
   assert.equal(hydrationCupCapacity(plan, 2100, clock), 0)
   assert.equal(hydrationCupCapacity(plan, 0, undefined), 0)
   assert.equal(hydrationCupCapacity(plan, 0, { ...clock, intervalMinutes: 0 }), 0)
-  assert.equal(hydrationCupCapacity({ ...plan, goalMl: 5000 }, 0, { ...clock, startedAt: at(20) }), 2000)
+  assert.equal(hydrationCupCapacity({ ...plan, goalMl: 5000 }, 0, { ...clock, startedAt: at(20) }), plan.cupMl)
   assert.equal(hydrationCupCapacity({ ...plan, enabled: true }, 0, clock), 250)
   assert.equal(hydrationCupCapacity({ ...plan, enabled: true }, 1900, clock), 100)
+})
+
+test('a late fixed reminder with 1901 ml remaining fills only the configured cup', () => {
+  const plan = { ...defaultHydrationPlan, enabled: false, goalMl: 2000, cupMl: 250 }
+  const start = new Date(2026, 11, 2, 19, 30).getTime()
+  const interval = 30 * 60000
+  const clock = { startedAt: start, dueAt: start + interval, intervalMinutes: 30 }
+  const day = { ...hydrationDayAt(undefined, start), consumedMl: 99 }
+  const serving = hydrationCupCapacity(plan, day.consumedMl, clock)
+  assert.equal(serving, 250)
+  for (const [fraction, expectedMl] of [[0, 0], [.5, 125], [.99, 247], [1, 250], [1.1, 250]]) {
+    const now = start + interval * fraction
+    const snapshot = { state: { hydration: clock }, paused: false, now, hydrationPlan: hydrationPlanSnapshot(plan, day, now, clock) }
+    assert.equal(snapshot.hydrationPlan.nextCupMl, serving)
+    const visual = hydrationReminderVisual(snapshot, now)
+    assert.equal(hydrationCupMl(serving, visual.progress), expectedMl)
+    assert.equal(visual.cupPercent > 100, fraction > 1)
+  }
+  assert.equal(hydrationCupCapacity({ ...plan, cupMl: 180 }, 99, clock), 180)
+  assert.equal(hydrationCupCapacity(plan, 1950, clock), 50)
 })
 
 test('rounding and partial drinks leave a reachable daily target without forcing the last cup over the remainder', () => {
@@ -896,7 +916,22 @@ test('overdue spine stays orange, flood rises and segments separate without exce
   assert.equal(healthEffects(400,true).flood,1)
   assert.equal(healthEffects(300,true).separation,1)
   assert.equal(spineSegments(1,1).filter(bone=>bone.separated).length,10)
-  for(const amount of [0,.5,1])for(const bone of spineSegments(1,amount))assert.ok(bone.y>=4 && bone.y+bone.height<=51.001)
+})
+
+test('resting spine keeps its gently curved silhouette, with ten separate vertebrae inside the 30 by 54 icon',()=>{
+  const {spineSegments}=loadTypeScript('src/renderer/health-effects.ts')
+  const geometry=progress=>spineSegments(progress,0).map(({x,y,angle,widthScale,heightScale})=>[x,y,angle,widthScale,heightScale])
+  const rest=geometry(0)
+  assert.equal(rest.length,10)
+  for(const progress of [.25,.76,.94,1])assert.deepEqual(geometry(progress),rest)
+  for(const [index,[x,y,angle,widthScale,heightScale]] of rest.entries()){
+    assert.ok(x>0 && x<30 && y>0 && y<54 && Number.isFinite(angle))
+    assert.ok(widthScale>0 && heightScale>0)
+    if(index)assert.ok(y>rest[index-1][1])
+  }
+  const centerX=rest.map(([x])=>x)
+  assert.ok(Math.min(...centerX)<centerX[4] && Math.max(...centerX)>centerX[8])
+  assert.ok(rest[9][3]>rest[0][3])
 })
 
 

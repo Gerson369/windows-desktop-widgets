@@ -27,7 +27,7 @@ const physics = loadComponent('src/renderer/components/HealthPhysics.vue', {
   '../health-physics': loadTypeScript('src/renderer/health-physics.ts')
 })
 const render = props => renderToString(vue.createSSRApp(physics, {
-  cup: null, spine: null, spill: 1, wet: true, separation: 0, paused: false, boneColor: '#c1e4bb', ...props
+  cup: null, spine: null, spill: 1, wet: true, separation: 0, paused: false, ...props
 }))
 
 test('water accumulation reaches the full component, pauses without disappearing and drains after drinking', async () => {
@@ -105,6 +105,27 @@ test('other panels derive their own half/full/drained water level from the share
     assert.doesNotMatch(await panel.render(), /data-water-level=/)
   } finally { panel.unmount() }
   assert.equal(panel.disposals, 1)
+})
+
+test('only a full 250 ml serving can flood other panels in either reminder mode', async () => {
+  const startedAt = new Date(2026, 11, 2, 19, 30).getTime()
+  const interval = 30 * 60000
+  const overdue = { ...snapshotAt(700), now: startedAt + 7 * interval,
+    state: { hydration: { startedAt, dueAt: startedAt + interval, intervalMinutes: 30 } } }
+  const plan = {
+    enabled: true, goalMl: 2000, cupMl: 250, start: '09:00', end: '20:00',
+    consumedMl: 1750, nextCupMl: 250, restingProgress: 1, status: 'active'
+  }
+  const panel = await floodAdapter({ initial: { ...overdue, hydrationPlan: plan } })
+  try {
+    await panel.mount()
+    for (const enabled of [true, false]) {
+      panel.update({ ...overdue, hydrationPlan: { ...plan, enabled } })
+      assert.match(await panel.render(), /data-water-level="1"/)
+      panel.update({ ...overdue, hydrationPlan: { ...plan, enabled, consumedMl: 1950, nextCupMl: 50 } })
+      assert.doesNotMatch(await panel.render(), /data-water-level=/)
+    }
+  } finally { panel.unmount() }
 })
 
 test('initial read failure leaves the page usable and a newer broadcast wins over a slow initial read', async () => {

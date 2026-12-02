@@ -165,7 +165,7 @@ function blur(event: KeyboardEvent) {
           <input id="hydration-goal" :value="draft.goalMl" type="number" list="hydration-goal-options" min="500" max="5000" step="100" aria-describedby="hydration-recording-hint" @change="setNumber('goalMl', $event)" @keydown.enter.prevent="blur"/>
           <datalist id="hydration-goal-options" aria-label="每日目标快捷选择"><option v-for="ml in [1000, 2000, 3000]" :key="ml" :value="ml" :label="`${ml / 1000} L`"/></datalist>
         </div>
-        <div v-if="draft.enabled" class="settings-field">
+        <div class="settings-field">
           <label for="hydration-cup">水杯容量 <span>ml</span></label>
           <input id="hydration-cup" :value="draft.cupMl" type="number" list="hydration-cup-options" min="50" max="1000" aria-describedby="hydration-recording-hint" @change="setNumber('cupMl', $event)" @keydown.enter.prevent="blur"/>
           <datalist id="hydration-cup-options" aria-label="水杯容量快捷选择"><option v-for="ml in [200, 250, 300, 500]" :key="ml" :value="ml" :label="`${ml} ml`"/></datalist>
@@ -184,7 +184,7 @@ function blur(event: KeyboardEvent) {
       <template v-else>
         <div class="health-presets" aria-label="喝水间隔快捷选择"><button v-for="minutes in [15, 30, 45, 60]" :key="minutes" :aria-pressed="data.settings.hydrationIntervalMinutes === minutes" :disabled="settingsSaving" @click="saveSettings({ hydrationIntervalMinutes: minutes })">{{ minutes }} 分钟</button></div>
         <label class="settings-row interval-field">自定义间隔 <span><input :value="data.settings.hydrationIntervalMinutes" type="number" min="5" max="240" aria-label="喝水间隔分钟" :disabled="settingsSaving" @change="setInterval('hydrationIntervalMinutes', $event)" @keydown.enter.prevent="blur"/> 分钟</span></label>
-        <p class="settings-hint hydration-serving-hint">每 {{ data.settings.hydrationIntervalMinutes }} 分钟提醒<span v-if="snapshot">，本轮每次约 {{ servingMl }} ml</span>。从实际开始计时到 {{ summaryPlan.end }}，按剩余水量和剩余次数自动均分；每次最多 2000 ml，临近结束不强制补足。</p>
+        <p class="settings-hint hydration-serving-hint">每轮计时 {{ data.settings.hydrationIntervalMinutes }} 分钟，记水后重新计时。到点提醒一次，可推迟 10 分钟。<span v-if="snapshot">本轮建议 {{ servingMl }} ml，</span>每次最多一杯（{{ summaryPlan.cupMl }} ml）。</p>
       </template>
     </section>
 

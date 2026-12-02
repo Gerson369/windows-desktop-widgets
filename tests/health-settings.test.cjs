@@ -112,14 +112,14 @@ test('both modes offer a reminder time range and fixed intervals explain the aut
   for (const enabled of [false, true]) {
     const html = await healthSettings({ enabled, render: true })
     assert.match(html, /id="hydration-goal"/)
-    assert.equal(html.includes('id="hydration-cup"'), enabled)
+    assert.match(html, /id="hydration-cup"/)
     assert.match(html, /点击按杯中当前毫升数记录/)
     assert.doesNotMatch(html, /编辑时间|每杯喝水时间|第 1 杯|结束后.*不能记录/)
     assert.match(html, /id="hydration-start"/)
     assert.match(html, /id="hydration-end"/)
     assert.equal(html.includes('aria-label="喝水间隔快捷选择"'), !enabled)
     if (enabled) assert.match(html, /按剩余水量与剩余时段自动均分提醒/)
-    else assert.match(html, /从实际开始计时到 20:00，按剩余水量和剩余次数自动均分/)
+    else assert.match(html, /记水后重新计时。到点提醒一次，可推迟 10 分钟/)
   }
 })
 
@@ -139,6 +139,9 @@ test('fixed interval portions use the running clock and refresh after target, in
     assert.equal(health.state.servingMl.value, 94)
     health.state.snapshot.value.state.hydration.intervalMinutes = 30
     assert.equal(health.state.servingMl.value, 188)
+    health.state.setPlan({ cupMl: 100 })
+    await flushSaves()
+    assert.equal(health.state.servingMl.value, 100)
     assert.equal(health.props.data.settings.hydrationPlan.enabled, false)
   } finally { health.stop() }
   assert.equal(health.subscribed(), false)

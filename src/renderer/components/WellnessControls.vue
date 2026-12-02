@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { toolbox } from '../toolbox'
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hydrationCupMl, hydrationReminderVisual, reminderVisual, type ReminderKind, type WellnessSnapshot } from '../../main/wellness-reminders'
 import type { AppData } from '../../main/types'
 import HealthPhysics from './HealthPhysics.vue'
 import HealthUndoButton from './HealthUndoButton.vue'
 import AssistantIcon from './AssistantIcon.vue'
 import { healthEffects, spineSegments, waterOverflowEffects } from '../health-effects'
-import { hydrationCupCapacity, hydrationPlanCanRecord, type HydrationRecording } from '../../main/hydration-plan'
+import { hydrationPlanCanRecord, type HydrationRecording } from '../../main/hydration-plan'
 
 const cupSvg = ref<SVGSVGElement | null>(null), spineSvg = ref<SVGSVGElement | null>(null), physicsActive = ref(false), fallingBones = ref<number[]>([])
 const props = defineProps<{ data: AppData }>()
@@ -16,6 +16,8 @@ const api = toolbox
 const snapshot = ref<WellnessSnapshot>({ state: {}, paused: false, now: Date.now() })
 const now = ref(Date.now())
 const plan = computed(() => snapshot.value.hydrationPlan)
+const remainingMl = computed(() => plan.value ? Math.max(0, plan.value.goalMl - plan.value.consumedMl) : 0)
+const bottleSurfaceY = computed(() => 51.5 - 35.8 * remainingMl.value / (plan.value?.goalMl || 1))
 const canRecordWater = computed(() => !plan.value || hydrationPlanCanRecord(plan.value, snapshot.value.state.hydration, snapshot.value.paused ? snapshot.value.now : now.value))
 const goalEditor = ref<HTMLDialogElement | null>(null)
 const goalInput = ref<HTMLInputElement | null>(null)
@@ -37,14 +39,30 @@ let disposeNavigation: (() => void) | undefined
 let disposeState: (() => void) | undefined
 let disposeFeedback: (() => void) | undefined
 const enabled = (kind: ReminderKind) => kind === 'hydration' ? props.data.settings.hydrationReminderEnabled || props.data.settings.hydrationPlan.enabled : props.data.settings.sedentaryReminderEnabled
-const visual = (kind: ReminderKind) => kind === 'hydration' ? hydrationReminderVisual(snapshot.value, snapshot.value.paused ? snapshot.value.now : now.value) : reminderVisual(snapshot.value.state[kind], snapshot.value.paused ? snapshot.value.now : now.value)
-const water = computed(() => visual('hydration'))
-const cupCapacity = computed(() => hydrationCupCapacity(props.data.settings.hydrationPlan, plan.value?.consumedMl ?? 0, snapshot.value.state.hydration))
-const currentCupMl = computed(() => hydrationCupMl(cupCapacity.value, water.value.progress))
-const spine = computed(() => visual('sedentary'))
-const waterEffects = computed(() => waterOverflowEffects(water.value.percent, water.value.overdue))
+const visualTime = computed(() => snapshot.value.paused ? snapshot.value.now : now.value)
+const water = computed(() => hydrationReminderVisual(snapshot.value, visualTime.value))
+const spine = computed(() => reminderVisual(snapshot.value.state.sedentary, visualTime.value))
+const visual = (kind: ReminderKind) => kind === 'hydration' ? water.value : spine.value
+const cupCapacity = computed(() => plan.value?.cupMl ?? props.data.settings.hydrationPlan.cupMl)
+const currentCupMl = computed(() => hydrationCupMl(plan.value?.nextCupMl ?? 0, water.value.progress))
+const cupHasRecordableWater = computed(() => currentCupMl.value > 0 && canRecordWater.value)
+const cupActionLabel = computed(() => {
+  if (cupHasRecordableWater.value) return `点击记录杯中的 ${currentCupMl.value} ml`
+  return currentCupMl.value === 0 ? '杯中暂无水' : '今日饮水记录已达上限'
+})
+const cupFill = computed(() => cupCapacity.value > 0 ? currentCupMl.value / cupCapacity.value : 0)
+const cupWaveScale = computed(() => Math.min(1, 8 * Math.min(cupFill.value, 1 - cupFill.value)))
+const cupIsFull = computed(() => cupFill.value === 1)
+const cupOverflowing = computed(() => cupIsFull.value && water.value.cupPercent > 100)
+const waterEffects = computed(() => waterOverflowEffects(water.value.cupPercent, cupOverflowing.value))
 const spineEffects = computed(() => healthEffects(spine.value.percent, spine.value.overdue))
 const vertebrae = computed(() => spineSegments(spine.value.progress, spineEffects.value.separation, spineEffects.value.looseness))
+const recoveryId = ref<string>()
+watch(snapshot, (next, previous) => {
+  const completed = next.undo?.sedentary?.id
+  if (!completed) recoveryId.value = undefined
+  else if (previous.state.sedentary && completed !== previous.undo?.sedentary?.id) recoveryId.value = completed
+}, { flush: 'sync' })
 const undo = (kind: ReminderKind) => {
   const record = snapshot.value.undo?.[kind]
   return record && record.expiresAt > now.value ? record : undefined
@@ -69,17 +87,17 @@ async function undoCompletion(kind: ReminderKind) {
   finally { pending.value = false; now.value = Date.now() }
 }
 const label = (kind: ReminderKind): string => {
-  if (kind === 'hydration' && plan.value?.status === 'complete') return '今日目标已完成，仍可记录实际喝水量'
+  if (kind === 'hydration' && plan.value?.status === 'complete') return '今日饮水目标已完成'
   if (kind === 'hydration' && plan.value?.enabled) {
-    if (plan.value.status === 'before') return `${plan.value.start} 开始提醒，现在也可记录喝水`
-    if (plan.value.status === 'ended') return '今日计划提醒已结束，仍可记录实际喝水量'
+    if (plan.value.status === 'before') return `今日喝水计划 ${plan.value.start} 开始`
+    if (plan.value.status === 'ended') return '今日计划提醒已结束'
     if (!snapshot.value.state.hydration) return '今天没有后续喝水计时'
   }
-  if (!enabled(kind)) return kind === 'hydration' ? '通知已关闭，仍可记录喝水' : '尚未开启，点击开始计时'
+  if (!enabled(kind)) return kind === 'hydration' ? '喝水通知已关闭' : '尚未开启，点击开始计时'
   if (snapshot.value.paused) return '计时已暂停，解锁或唤醒后继续'
   const state = visual(kind)
   if (state.snoozed) return `${state.minutes} 分钟后再提醒`
-  if (state.overdue) return kind === 'hydration' ? '水杯满了，该喝水了' : '坐得有点久，起来活动一下'
+  if (state.overdue) return kind === 'hydration' ? (cupIsFull.value ? '水杯满了，该喝水了' : '到喝水时间了') : '坐得有点久，起来活动一下'
   return `${state.minutes || (kind === 'hydration' ? props.data.settings.hydrationIntervalMinutes : props.data.settings.sedentaryIntervalMinutes)} 分钟后提醒`
 }
 async function context(kind: ReminderKind) {
@@ -102,7 +120,7 @@ async function action(kind: ReminderKind, mode: 'done' | 'snooze' | 'enable', re
 }
 async function complete(kind: ReminderKind) {
   if (kind === 'hydration') {
-    if (pending.value || !canRecordWater.value || currentCupMl.value < 1) return
+    if (pending.value || !cupHasRecordableWater.value) return
     await action('hydration', 'done', { amountMl: currentCupMl.value, recordId: crypto.randomUUID() })
     return
   }
@@ -153,30 +171,86 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
 
 <template>
   <section class="wellness-controls" :class="{'physics-active':physicsActive}" aria-label="健康互动">
-    <HealthPhysics :cup="cupSvg" :spine="spineSvg" :wet="water.overdue" :spill="waterEffects.spill" :flooding="waterEffects.flood" :separation="spineEffects.separation" :paused="snapshot.paused" :bone-color="spineEffects.color || '#c1e4bb'" @enabled="physicsActive=$event" @pieces="fallingBones=$event"/>
+    <HealthPhysics :cup="cupSvg" :spine="spineSvg" :wet="cupOverflowing" :spill="waterEffects.spill" :flooding="waterEffects.flood" :separation="spineEffects.separation" :paused="snapshot.paused"
+      :near-due="enabled('sedentary') && !spine.snoozed && spine.percent >= 95 && spine.percent < 100"
+      :clock-start="snapshot.state.sedentary?.startedAt" :recovery-id="recoveryId" @enabled="physicsActive=$event" @pieces="fallingBones=$event"/>
     <div class="health-control activity-control">
     <button class="health-icon spine-icon" :style="{'--overdue-color':spineEffects.color}" :class="{ disabled: !enabled('sedentary'), overdue: spine.overdue }" :disabled="pending" :title="`点击完成活动；${label('sedentary')}。右键设置`" aria-label="完成活动" aria-haspopup="menu" @click="complete('sedentary')" @keydown.shift.f10.prevent="context('sedentary')" @contextmenu.prevent="context('sedentary')">
-      <svg ref="spineSvg" class="spine-visual" viewBox="4 0 34 51" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><path class="spine-outline" :opacity="1-spineEffects.separation" :d="`M21 4 Q${21 + spine.progress * 20} 27 21 51`" fill="none" stroke="currentColor" stroke-width="1.4"/><g v-for="(bone,i) in vertebrae" :key="i" class="vertebra" :class="{loose:bone.looseness>0 && !fallingBones.includes(i)}" :style="{'--shake-distance':`${.15+bone.looseness*.7}px`,'--shake-angle':`${1+bone.looseness*7}deg`,'--shake-duration':`${1.2-bone.looseness*.7}s`}"><rect :x="bone.x" :y="bone.y" width="8" :height="bone.height" rx="1" :class="{separated:bone.separated,falling:fallingBones.includes(i)}" :transform="`rotate(${bone.angle} ${bone.x+4} ${bone.y+bone.height/2})`" fill="currentColor"/></g><path :opacity="1-spineEffects.separation" d="M14 51q7-4 14 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-      <span>活动<small :class="{'undo-placeholder':canUndo('sedentary')}">{{ enabled('sedentary') ? `${spine.percent}%` : '—' }}</small></span><i v-if="spine.overdue" aria-hidden="true"/>
+      <svg ref="spineSvg" class="spine-visual" viewBox="0 0 30 54" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <g v-for="(bone, i) in vertebrae" :key="i"
+           :transform="`translate(${bone.x} ${bone.y})`">
+          <g class="bone-flight">
+          <g class="vertebra" :class="{loose: bone.looseness > 0}" :style="{
+            '--shake-distance': `${.15 + bone.looseness * .7}px`,
+            '--shake-angle': `${1 + bone.looseness * 7}deg`,
+            '--shake-duration': `${1.2 - bone.looseness * .7}s`
+          }">
+            <g :transform="`rotate(${bone.angle}) scale(${bone.widthScale} ${bone.heightScale})`"
+               :opacity="bone.lit || spine.overdue ? 1 : .78">
+            <path d="M1.1-1 Q2.7-1.43 3.6-.88 L4.78-.19 Q5.65 0 5.64.60 Q5.53 1.27 4.66 1.19 L2.53.94 Q1.8.87 1.08 1.26Z" fill="currentColor" fill-opacity=".75"/>
+            <path class="vertebra-shape" d="M-5.04-1.30 Q-4.95-2.15-3.70-2.09 Q-1.70-1.87.72-2.03 Q2.20-2.14 2.45-1.12 Q2.57-.72 2.36-.08 Q2.23.34 2.42.91 Q2.64 2.00 1.21 2.08 Q-1.04 1.91-3.75 2.12 Q-5.1 2.14-5.17 1.08 Q-4.88.03-5.04-1.30Z" fill="currentColor"
+                  :class="{separated: bone.separated, falling: fallingBones.includes(i)}"/>
+            <path d="M-3.82-1.16 Q-2.11-.99-.21-1.10" stroke="#fff" stroke-opacity=".28" stroke-width=".57" stroke-linecap="round" fill="none"/>
+            <path d="M-3.88 1.39 Q-1.91 1.18 .65 1.29" stroke="#16261d" stroke-opacity=".20" stroke-width=".62" stroke-linecap="round" fill="none"/>
+            </g>
+          </g>
+          </g>
+        </g>
+      </svg>
+      <span class="health-copy"><span>活动</span><small :class="{'undo-placeholder':canUndo('sedentary')}">{{ enabled('sedentary') ? `${spine.percent}%` : '—' }}</small></span><i v-if="spine.overdue" aria-hidden="true"/>
     </button>
     <HealthUndoButton v-if="canUndo('sedentary')" class="activity-undo" :pending="pending" :progress="undoProgress('sedentary')" :failed="undoFailed === 'sedentary'" :completed="recentlyDone('sedentary')" aria-label="撤销最近一次活动" @undo="undoCompletion('sedentary')"/>
     </div>
     <div class="health-control hydration-control">
     <button v-if="plan" ref="goalTrigger" type="button" class="daily-reservoir" aria-label="设置今日总喝水量" aria-haspopup="dialog" :disabled="pending" :title="`每日目标 ${plan.goalMl}ml，剩余 ${Math.max(0,plan.goalMl-plan.consumedMl)}ml；右键设置今日总喝水量`" @click="openGoalEditor" @contextmenu.prevent="openGoalEditor" @keydown.shift.f10.prevent="openGoalEditor">
-      <svg viewBox="0 0 28 51" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><clipPath id="daily-bottle"><path d="M9 8v6L5 20v28q0 3 3 3h12q3 0 3-3V20l-4-6V8z"/></clipPath></defs><g clip-path="url(#daily-bottle)"><rect class="reservoir-fill" x="4" :y="51-43*Math.max(0,1-plan.consumedMl/plan.goalMl)" width="20" height="43" fill="#78cbdc" fill-opacity=".8"/></g><path class="bottle-outline" d="M9 8v6L5 20v28q0 3 3 3h12q3 0 3-3V20l-4-6V8z M9 8h10V4H9z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
-      <span class="daily-copy"><strong>{{ plan.goalMl/1000 }}<em>L</em></strong><small>已喝 <b>{{ plan.consumedMl }}</b><em>ml</em></small><small>剩余 <b>{{ Math.max(0,plan.goalMl-plan.consumedMl) }}</b><em>ml</em></small></span>
+      <svg viewBox="0 0 28 54" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <defs>
+          <path id="daily-bottle-body" d="M9.9 9.3v4.8c0 1.9-1.55 3.5-3.1 5.5C5.1 21.7 4.4 23.7 4.4 26v22.7Q4.4 52 7.5 52h13q3.1 0 3.1-3.3V26c0-2.4-.7-4.4-2.4-6.4-1.6-2-3.1-3.6-3.1-5.5V9.3Z"/>
+          <clipPath id="daily-bottle"><use href="#daily-bottle-body"/></clipPath>
+        </defs>
+        <use href="#daily-bottle-body" fill="#a5dfe6" fill-opacity=".065"/>
+        <g v-if="remainingMl > 0" clip-path="url(#daily-bottle)">
+          <g class="reservoir-fill" :style="{transform: `translateY(${bottleSurfaceY}px)`}">
+            <rect x="4" width="20" height="43" fill="url(#health-glass-water)"/>
+            <path d="M4.6 0h18.8" stroke="#bce5e4" stroke-width="1"/>
+          </g>
+        </g>
+        <g class="bottle-outline" fill="none" stroke-linejoin="round" stroke-linecap="round">
+          <use href="#daily-bottle-body" stroke="#add1d8" stroke-width="1.35"/>
+          <rect x="9.15" y="2.9" width="9.7" height="6.45" rx="1.6" fill="#517077" stroke="#bcd5d9" stroke-width="1.3"/>
+          <path d="M10.95 6.9h6.1" stroke="#b6d3d5" stroke-opacity=".76" stroke-width=".75"/>
+          <path d="M6.6 26.2v17.6" stroke="#d6eff2" stroke-opacity=".37" stroke-width=".8"/>
+        </g>
+      </svg>
+      <span class="health-copy daily-copy"><strong>{{ plan.goalMl/1000 }}<em>L</em></strong><small>已喝 <b>{{ plan.consumedMl }}</b><em>ml</em></small><small>剩余 <b>{{ remainingMl }}</b><em>ml</em></small></span>
     </button>
     <div class="health-control water-control">
-    <button class="health-icon water-icon" :style="{'--overdue-color':'#b3e4ed','--water-fill':'#78cbdc'}" :class="{ overdue: water.overdue }" :disabled="pending || !canRecordWater" :title="`点击喝完并记录当前 ${currentCupMl}ml；本轮满杯约 ${cupCapacity}ml；${label('hydration')}。右键设置`" aria-label="喝完当前杯水" aria-haspopup="menu" @click="complete('hydration')" @keydown.shift.f10.prevent="context('hydration')" @contextmenu.prevent="context('hydration')">
-      <svg ref="cupSvg" class="water-cup" viewBox="0 0 44 39" preserveAspectRatio="xMidYMax meet" role="img" :aria-label="`当前杯水量 ${currentCupMl}ml，${label('hydration')}`">
-        <defs><clipPath id="health-cup"><path d="M9 8h23l-3 28q-.3 3-3 3H15q-2.7 0-3-3z"/></clipPath></defs>
-        <g clip-path="url(#health-cup)"><g class="water-fill" :style="{ transform: `translateY(${30 * (1 - water.progress)}px)` }">
-          <g class="water-slosh"><path class="water-wave" d="M-20 9q7-3 14 0t14 0t14 0t14 0t14 0t14 0v50h-84z" fill="var(--water-fill,#78cbdc)" fill-opacity=".85"/></g>
-        </g></g>
-        <path class="cup-outline" d="M9 8h23l-3 28q-.3 3-3 3H15q-2.7 0-3-3z M32 13h3q6 0 5 7t-9 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <g v-if="water.overdue" class="overflow"><path d="M9 9C5 11 6 17 5 21 M32 9C36 11 35 15 36 18" fill="none" stroke="#78cbdc" stroke-linecap="round" :stroke-width=".8+waterEffects.spill*1.2" :opacity=".4+waterEffects.spill*.4"/></g>
+    <button class="health-icon water-icon" :style="{'--overdue-color':'#b3e4ed','--water-fill':'#78cbdc'}" :class="{ overdue: water.overdue }" :disabled="pending" :title="`${cupActionLabel}，水杯容量 ${cupCapacity} ml。${label('hydration')}。右键设置`" :aria-label="`${cupActionLabel}。${label('hydration')}。右键设置`" aria-haspopup="menu" @click="complete('hydration')" @keydown.shift.f10.prevent="context('hydration')" @contextmenu.prevent="context('hydration')">
+      <svg ref="cupSvg" class="water-cup" viewBox="0 0 32 54" preserveAspectRatio="xMidYMax meet" role="img" :aria-label="`当前杯水量 ${currentCupMl}ml，${label('hydration')}`">
+        <defs>
+          <linearGradient id="health-glass-water"><stop stop-color="#70b4bf"/><stop offset=".74" stop-color="#78bcc7"/><stop offset="1" stop-color="#65a4b2"/></linearGradient>
+          <path id="health-cup-body" d="M2.4 11.9q1.05 16 3.3 35.9.33 4.05 3.65 4.2 4.35.4 8.15-.01 2.5-.34 2.88-3.54l3.17-36.55"/>
+          <clipPath id="health-cup"><use href="#health-cup-body"/></clipPath>
+        </defs>
+        <path d="M23.1 18.1q7.35-1.4 7.25 4.7.15 7.5-4.63 10.78-1.52.97-4.07 1.32" fill="none" stroke="#abcfd6" stroke-width="1.55" stroke-linecap="round"/>
+        <use href="#health-cup-body" fill="#a8d7e3" fill-opacity=".065"/>
+        <g v-if="currentCupMl > 0" clip-path="url(#health-cup)">
+          <g class="water-fill" :transform="`translate(0 ${40.4 * (1 - cupFill)})`">
+            <rect v-if="cupIsFull" x="1" y="11.8" width="24" height="42" fill="url(#health-glass-water)"/>
+            <g v-else class="water-slosh" :style="{'--cup-tilt':`${4 * cupWaveScale}deg`}">
+              <path class="water-wave" :d="`M-26 11.8q7 ${-1.5 * cupWaveScale} 14 0t14 0t14 0t14 0t14 0t14 0v45h-84Z`" fill="url(#health-glass-water)" stroke="#c2e6e8" stroke-width=".9"/>
+            </g>
+          </g>
+        </g>
+        <g class="cup-outline" stroke-linecap="round" fill="none">
+          <use href="#health-cup-body" stroke="#b0d5dd" stroke-width="1.32"/>
+          <ellipse class="cup-rim" :class="{'cup-full-surface':cupIsFull}" cx="12.975" cy="11.8" rx="10.58" ry="2.65" :fill="cupIsFull ? 'url(#health-glass-water)' : 'none'" stroke="#bbdde1" stroke-width="1.25"/>
+          <path d="M5.7 15.8l1.78 20.4" stroke="#d8eff1" stroke-opacity=".42" stroke-width=".76"/>
+          <path d="M7.23 48.2q6 1.35 11.56.03" stroke="#9fbec5" stroke-opacity=".68" stroke-width=".93"/>
+        </g>
+        <g v-if="cupOverflowing" class="overflow"><path d="M2.4 12Q-.3 16 .9 21m22.6-9q4.1 4.3 3.2 9" fill="none" stroke="#78cbdc" stroke-linecap="round" :stroke-width=".8+waterEffects.spill*1.2" :opacity=".4+waterEffects.spill*.4"/></g>
       </svg>
-      <span>喝水<small>{{ currentCupMl }}ml</small></span><i v-if="water.overdue" aria-hidden="true"/>
+      <span class="health-copy"><span>喝水</span><small>{{ currentCupMl }}<em>ml</em></small></span><i v-if="cupOverflowing" aria-hidden="true"/>
     </button>
     <HealthUndoButton v-if="canUndo('hydration')" class="water-undo" :pending="pending" :progress="undoProgress('hydration')" :failed="undoFailed === 'hydration'" :completed="recentlyDone('hydration')" aria-label="撤销最近一次喝水" @undo="undoCompletion('hydration')"/>
     </div>
@@ -220,54 +294,54 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
 @keyframes bone-loosen{0%,42%,100%{transform:translateX(0) rotate(0)}8%,24%{transform:translateX(calc(-1 * var(--shake-distance))) rotate(calc(-1 * var(--shake-angle)))}16%,32%{transform:translateX(var(--shake-distance)) rotate(var(--shake-angle))}}
 
 
-.physics-active .spine-visual rect.falling{visibility:hidden}
 
-.health-error{position:absolute;bottom:100%;left:8px;right:8px;padding:7px;background:#25342c;color:#ffd0c7;font-size:11px}.health-icon>span{min-width:32px}
-.health-control{min-width:0;display:grid;justify-content:center;align-items:end;column-gap:3px}
-.activity-control{grid-template-columns:30px 32px}.water-control{grid-template-columns:32px 60px}
-.health-control>.health-icon{grid-column:1/-1;grid-row:1}
-.activity-undo,.water-undo{grid-column:2;grid-row:1;align-self:end;margin-bottom:5px}
-.activity-undo{justify-self:center}.water-undo{justify-self:end}
+.health-error{position:absolute;bottom:100%;left:8px;right:8px;padding:7px;background:#25342c;color:#ffd0c7;font-size:11px}
+.health-control,.daily-reservoir,.health-control>.health-icon,.health-copy{display:grid;grid-row:1/-1;grid-template-rows:subgrid;row-gap:0}
+.health-control,.daily-reservoir{min-width:0;grid-template-columns:30px max-content;justify-content:center;column-gap:var(--icon-gap)}
+.health-control>.health-icon{grid-column:1/-1;grid-template-columns:subgrid}
+.activity-undo,.water-undo{grid-column:2;align-self:center}
+.activity-undo{grid-row:3;justify-self:start}.water-undo{grid-row:2;justify-self:end}
 .undo-placeholder{visibility:hidden}
 .hydration-control{display:contents}
-.daily-reservoir{min-width:0;display:flex;align-items:flex-end;justify-content:center;gap:7px;border:0;border-radius:5px;background:transparent;color:#b3e4ed;padding:4px 0;font-size:11px}
+.daily-reservoir{grid-template-columns:28px max-content;border:0;border-radius:5px;background:transparent;color:#b3e4ed;padding:0;font-size:11px}
+.health-icon>svg,.daily-reservoir>svg{grid-column:1;grid-row:1/-1;align-self:end}
 .daily-reservoir svg{height:54px;width:28px;flex:none}
-.daily-reservoir>.daily-copy{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding-bottom:1px;line-height:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.daily-copy strong{font-size:14px;line-height:18px;font-weight:600;color:#d6f1f5}
-.daily-copy small{font-size:9px;line-height:13px;color:#bdd7dc}
+.health-copy{grid-column:2;align-items:baseline;justify-items:start;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+.daily-copy strong{font-size:17px;line-height:21px;font-weight:650;color:#d6f1f5}
+.daily-copy small{font-size:10px;line-height:14px;color:#bdd7dc}
 .daily-copy b{font-weight:500;color:#d6e8eb}
-.daily-copy em{font-style:normal;font-size:.85em;margin-left:2px;font-weight:400}
-.daily-copy strong em{font-size:inherit;font-weight:inherit;margin-left:1px}
-.reservoir-fill{transition:y .7s ease}
+.daily-copy em,.water-icon em{font-style:normal;font-size:.85em;margin-left:2px;font-weight:400}
+.daily-copy strong em{font-size:.86em;font-weight:inherit;margin-left:3px}
+.reservoir-fill{transition:transform .7s ease}
 
 
 .health-feedback { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-@keyframes slosh { 0%,100% { transform:rotate(-4deg); } 50% { transform:rotate(4deg); } }
+@keyframes slosh { 0%,100% { transform:rotate(calc(-1 * var(--cup-tilt))); } 50% { transform:rotate(var(--cup-tilt)); } }
 @keyframes wave { from { transform:translateX(0); } to { transform:translateX(-28px); } }
 
-.water-fill{transition:transform 1s linear}
-.wellness-controls{user-select:none;position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:end;align-content:center;gap:5px;flex:0 0 auto;padding:6px 8px;border-top:1px solid #ffffff14;color:#c2d8ca}
-.wellness-controls:has(.daily-reservoir){grid-template-columns:minmax(66px,.8fr) minmax(108px,1.25fr) minmax(95px,1fr)}
-.health-icon{min-width:0;position:relative;display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:4px 0;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px}
+.wellness-controls{--icon-gap:clamp(3px,1.3vw,8px);user-select:none;position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:20px 16px 18px;align-content:center;column-gap:5px;flex:0 0 auto;padding:6px 8px;border-top:1px solid #ffffff14;color:#c2d8ca}
+.wellness-controls:has(.daily-reservoir){grid-template-columns:minmax(66px,.85fr) minmax(104px,1.25fr) minmax(83px,1fr);grid-template-rows:21.5px 14.5px 18px}
+.health-icon{min-width:0;position:relative;padding:0;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px}
 .health-icon svg{width:34px;height:40px;flex:none;overflow:visible}
 .health-icon .spine-visual{width:30px;height:54px}
-.health-icon .water-cup{width:32px}
-.health-icon>span{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:30px;padding-bottom:3px;line-height:14px;text-align:center;white-space:nowrap}
-.health-icon small{display:block;margin:0;color:currentColor;font-size:12px;font-weight:500;line-height:15px;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.bone-flight{transform:none}}
+.water-control{grid-template-columns:32px max-content}
+.health-icon .water-cup{width:32px;height:54px}
+.health-icon>.health-copy{min-width:32px;line-height:14px}
+.health-icon>.health-copy>span{grid-row:2}
+.health-icon>.health-copy>small{grid-row:3}
+.health-icon small{display:block;margin:0;color:currentColor;font-size:14px;font-weight:600;line-height:18px;font-variant-numeric:tabular-nums}
 .daily-reservoir:hover:not(:disabled),.health-icon:hover:not(:disabled){background:#ffffff08;filter:brightness(1.08)}
 .daily-reservoir:active:not(:disabled),.health-icon:active:not(:disabled){background:#ffffff12}
 .health-icon:disabled,.daily-reservoir:disabled{cursor:default;opacity:.65}
 .water-icon{color:#b3e4ed}
-.water-icon>span{width:60px;min-width:60px;padding-right:20px}
-.water-icon small{font-size:11px}
+.water-icon>.health-copy{min-width:46px}
 .spine-icon{color:#c1e4bb}
 .health-icon.disabled:not(:hover){color:#a8bbb0;opacity:.65}
 .health-icon.overdue{color:var(--overdue-color,#f3cf9c)}
-.health-icon i{position:absolute;right:0;bottom:17px;width:3px;height:3px;border-radius:50%;background:currentColor}
-.water-slosh{transform-origin:21px 10px;animation:slosh 3.2s ease-in-out infinite}
+.health-icon i{position:absolute;top:3px;left:1px;width:3px;height:3px;border-radius:50%;background:currentColor}
+.water-slosh{transform-origin:13px 11.8px;animation:slosh 3.2s ease-in-out infinite}
 .water-wave{animation:wave 2.8s linear infinite}
 .water-icon.disabled .water-slosh,.water-icon.disabled .water-wave{animation-play-state:paused}
-.spine-icon rect,.spine-icon path{transition:transform .45s cubic-bezier(.16,1,.3,1),d .45s cubic-bezier(.16,1,.3,1)}
 .health-popover { position:absolute; left:9px; bottom:calc(100% + 4px); z-index:8; width:calc(100vw - 20px); max-width:340px; padding:13px; background:#25342c; color:#e5eee7; border:1px solid #718b78; border-radius:5px; font-size:11px; }.health-popover p { margin:9px 0; line-height:1.7; }.health-popover button { border:0; border-radius:3px; padding:5px 7px; background:#ffffff13; color:inherit; font:inherit; cursor:pointer; }.health-popover button:hover { background:#ffffff24; }.health-popover .health-note { color:#c6d6ca; font-size:10px; }.health-popover [role=alert] { color:#ffd0c7; }.wellness-controls button:focus-visible { outline:2px solid #c5e6ce; outline-offset:1px; }@media(prefers-reduced-motion:reduce) { .wellness-controls * { animation:none !important; transition:none !important; } }
-@media(max-width:330px){.daily-reservoir{gap:5px}}
 </style>

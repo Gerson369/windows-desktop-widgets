@@ -66,7 +66,7 @@ function versionParts(version: string): number[] {
   return parts
 }
 
-function isNewer(candidate: string, current: string): boolean {
+export function isNewer(candidate: string, current: string): boolean {
   const next = versionParts(candidate)
   const installed = versionParts(current)
   const difference = next.findIndex((part, index) => part !== installed[index])

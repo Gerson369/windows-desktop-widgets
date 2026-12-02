@@ -9,7 +9,7 @@ const props = defineProps<{ panelKey: string }>()
 const snapshot = ref<WellnessSnapshot | null>(null)
 const water = computed(() => snapshot.value ? hydrationReminderVisual(snapshot.value, snapshot.value.now) : undefined)
 const index = computed(() => snapshot.value?.floodOrder?.indexOf(props.panelKey) ?? -1)
-const level = computed(() => water.value ? panelFloodLevel(water.value.percent, water.value.overdue, index.value) : 0)
+const level = computed(() => water.value ? panelFloodLevel(water.value.cupPercent, water.value.overdue, index.value) : 0)
 let dispose: (() => void) | undefined
 let disposed = false
 onMounted(async () => {

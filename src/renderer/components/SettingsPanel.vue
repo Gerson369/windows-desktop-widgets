@@ -9,6 +9,7 @@ import SuiteSettings from './SuiteSettings.vue'
 import HydrationPlanSettings from './HydrationPlanSettings.vue'
 import OrganizerCenter from './OrganizerCenter.vue'
 import AppearanceSettings from './AppearanceSettings.vue'
+import DesktopShortcutSetting from './DesktopShortcutSetting.vue'
 import AssistantIcon from './AssistantIcon.vue'
 import '../styles/settings.css'
 
@@ -149,6 +150,7 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
               <div class="settings-row"><div><span>自动吸附</span><p class="settings-hint">靠近屏幕边缘时吸附</p></div><button class="settings-switch" role="switch" aria-label="自动吸附" :aria-checked="data.settings.snapMode !== 'none'" :disabled="busy" @click="perform(() => update({ snapMode: data!.settings.snapMode === 'none' ? 'edge' : 'none' }))"/></div>
               <div class="settings-row"><div><span>悬停展开</span><p class="settings-hint">鼠标移入时展开组件</p></div><button class="settings-switch" role="switch" aria-label="悬停展开" :aria-checked="data.settings.desktopHoverExpandEnabled" :disabled="busy" @click="perform(() => update({ desktopHoverExpandEnabled: !data!.settings.desktopHoverExpandEnabled }))"/></div>
               <div class="settings-row"><span>开机启动</span><button class="settings-switch" role="switch" aria-label="开机启动" :aria-checked="data.settings.autoStart" :disabled="busy" @click="perform(() => update({ autoStart: !data!.settings.autoStart }))"/></div>
+              <DesktopShortcutSetting v-if="section === 'desktop' && desktopTab === 'components'" @saved="reportStatus('桌面快捷方式', $event)"/>
             </template>
           </SuiteSettings>
         </div>

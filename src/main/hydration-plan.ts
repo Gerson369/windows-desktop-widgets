@@ -30,7 +30,7 @@ export function hydrationCupCapacity(plan: HydrationPlan, consumedMl: number, cl
   if (!clock || !Number.isFinite(clock.intervalMinutes) || clock.intervalMinutes <= 0) return 0
   const startedAt = Math.max(clock.startedAt, boundary(plan.start, clock.startedAt))
   const reminderCount = Math.max(1, Math.ceil((boundary(plan.end, startedAt) - startedAt) / (clock.intervalMinutes * 60000)))
-  return Math.min(2000, remainingMl, Math.max(1, Math.round(remainingMl / reminderCount)))
+  return Math.min(plan.cupMl, remainingMl, Math.max(1, Math.round(remainingMl / reminderCount)))
 }
 
 export function hydrationDayAt(value: unknown, now: number): HydrationDay {
@@ -59,10 +59,13 @@ const boundary = (time: string, now: number): number => {
   date.setHours(Math.floor(minutes(time) / 60), minutes(time) % 60, 0, 0)
   return date.getTime()
 }
-export function hydrationPlanSnapshot(plan: HydrationPlan, day: HydrationDay, now: number): HydrationPlanSnapshot {
+export function isHydrationReminderTime(plan: HydrationPlan, now: number): boolean {
+  return now >= boundary(plan.start, now) && now < boundary(plan.end, now)
+}
+export function hydrationPlanSnapshot(plan: HydrationPlan, day: HydrationDay, now: number, clock?: ReminderClock): HydrationPlanSnapshot {
   const current = hydrationDayAt(day, now)
   const consumedMl = current.consumedMl
-  const nextCupMl = Math.min(plan.cupMl, Math.max(0, plan.goalMl - consumedMl))
+  const nextCupMl = hydrationCupCapacity(plan, consumedMl, clock)
   const status = consumedMl >= plan.goalMl ? 'complete' : !plan.enabled ? 'active' : now < boundary(plan.start, now) ? 'before' : now >= boundary(plan.end, now) ? 'ended' : 'active'
   return { ...plan, consumedMl, nextCupMl, status, restingProgress: 0 }
 }

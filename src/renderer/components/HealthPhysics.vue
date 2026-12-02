@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { bodyHalfHeight, stepBody, type PhysicsBody } from '../health-physics'
+import { stepBody, type PhysicsBody } from '../health-physics'
 import HydrationFlood from './HydrationFlood.vue'
 
-const props = defineProps<{ cup: SVGSVGElement | null; spine: SVGSVGElement | null; spill: number; flooding: number; wet: boolean; separation: number; paused: boolean; boneColor: string }>()
+const props = defineProps<{ cup: SVGSVGElement | null; spine: SVGSVGElement | null; spill: number; flooding: number; wet: boolean; separation: number; paused: boolean; nearDue?: boolean; clockStart?: number; recoveryId?: string }>()
 const emit = defineEmits<{ enabled: [value: boolean]; pieces: [ids: number[]] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const counts = ref({ water: 0, bones: 0, active: false })
 interface Droplet extends PhysicsBody { splash?: boolean; floor: number }
 interface Ripple { x: number; y: number; age: number }
+interface FallingBone {
+  id: number; body: PhysicsBody; element: SVGGElement
+  homeX: number; homeY: number
+  returning?: { from: PhysicsBody; elapsed: number }
+}
 let drops: Droplet[] = [], ripples: Ripple[] = []
-const bones = new Map<number, PhysicsBody>()
-let waitingBones: Array<{ id: number; body: PhysicsBody }> = [], nextBoneAt = 0
+const bones = new Map<number, FallingBone>()
+let waitingBones: FallingBone[] = [], nextBoneAt = 0
 let context: CanvasRenderingContext2D | null = null, frame = 0, last = 0, debt = 0, sequence = 0, width = 0, height = 0, metricsAt = 0
 let reduced: MediaQueryList | undefined
+let stretchedClock: number | undefined, lastRecovery: string | undefined
+const pulses = new Set<Animation>()
 const allowed = () => Boolean(context && !document.hidden && !reduced?.matches)
 function resize() {
   if (!canvas.value || !context) return
@@ -21,40 +28,122 @@ function resize() {
   const scale = devicePixelRatio || 1
   canvas.value.width = Math.round(width * scale); canvas.value.height = Math.round(height * scale)
   context.setTransform(scale, 0, 0, scale, 0, 0)
-  for (const [id, body] of bones) bones.set(id, { ...body, x: Math.min(width - 5, body.x), y: Math.min(height - 3 - bodyHalfHeight(body), body.y), settled: false })
+  for (const piece of bones.values()) piece.body.settled = false
   waitingBones = []
   synchronizeBones()
   wake()
 }
-function sourcePoint(svg: SVGSVGElement, x: number, y: number) {
-  const matrix = svg.getScreenCTM()
-  return matrix ? new DOMPoint(x, y).matrixTransform(matrix) : undefined
+function removeBone(piece: FallingBone) {
+  piece.element.removeAttribute('transform')
+  piece.element.removeAttribute('data-motion')
+  bones.delete(piece.id)
 }
-function synchronizeBones() {
+function restoreStaticPose() {
+  for (const piece of bones.values()) removeBone(piece)
+  props.spine?.querySelectorAll('g.bone-flight[transform], g.bone-flight[data-motion]').forEach(element => {
+    element.removeAttribute('transform')
+    element.removeAttribute('data-motion')
+  })
+  waitingBones = []
+  nextBoneAt = 0
+  cancelPulses()
+  drops = []
+  ripples = []
+  debt = 0
+  context?.clearRect(0, 0, width, height)
+  counts.value = { water: 0, bones: 0, active: false }
+  emit('pieces', [])
+}
+function synchronizeBones(recover = false) {
   if (!props.spine || !allowed()) return
   const separated = new Set<number>()
-  props.spine.querySelectorAll<SVGRectElement>('rect').forEach((element, id) => {
-    if (!element.classList.contains('separated')) return
+  props.spine.querySelectorAll<SVGGElement>('g.bone-flight').forEach((element, id) => {
+    if (!element.querySelector('.vertebra-shape.separated')) return
     separated.add(id)
+    const active = bones.get(id)
+    if (active?.returning) {
+      active.returning = undefined
+      active.body.settled = false
+      element.dataset.motion = 'fall'
+    }
     if (bones.has(id) || waitingBones.some(piece => piece.id === id)) return
-    const box = element.getBBox(), matrix = element.getScreenCTM()
-    if (!matrix) return
-    const center = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix)
-    const scale = Math.hypot(matrix.a, matrix.b)
-    waitingBones.push({ id, body: { x: center.x, y: center.y, vx: (id % 2 ? 1 : -1) * (12 + id), vy: 0,
-      width: box.width * scale, height: box.height * scale, angle: Math.atan2(matrix.b, matrix.a), spin: (id % 2 ? 1 : -1) * 2 } })
+    const anchor = element.parentNode as SVGGElement
+    const { e: homeX, f: homeY } = anchor.transform.baseVal.getItem(0).matrix
+    const box = element.getBBox()
+    waitingBones.push({ id, element, homeX, homeY, body: { x: homeX, y: homeY, vx: (id % 2 ? 1 : -1) * (12 + id), vy: 0,
+      width: box.width, height: box.height, angle: 0, spin: (id % 2 ? 1 : -1) * 2 } })
   })
-  for (const id of bones.keys()) if (!separated.has(id)) bones.delete(id)
+  const lowestFallen = recover ? Math.max(-1, ...bones.keys()) : -1
+  for (const piece of bones.values()) {
+    if (separated.has(piece.id)) continue
+    if (recover && !piece.returning) {
+      piece.returning = { from: { ...piece.body }, elapsed: -(lowestFallen - piece.id) * .026 }
+      piece.element.dataset.motion = 'return'
+    } else if (!piece.returning) removeBone(piece)
+  }
   waitingBones = waitingBones.filter(piece => separated.has(piece.id))
   emit('pieces', [...bones.keys()])
 }
+function cancelPulses() {
+  for (const animation of pulses) animation.cancel()
+  pulses.clear()
+}
+function pulseSpine(mode: 'stretch' | 'wake') {
+  cancelPulses()
+  if (!allowed() || props.paused || !props.spine) return
+  props.spine.querySelectorAll<SVGGElement>('.vertebra').forEach((bone, id) => {
+    if (bones.has(id)) return
+    const height = (9 - id) / 9
+    const stretch = mode === 'stretch'
+    const x = stretch ? 1 + height * 1.75 : -1.65 * height
+    const y = height * (stretch ? -1.65 : -2.25)
+    const angle = height * (stretch ? -3 : 2.8)
+    const animation = bone.animate([
+      { transform: 'none', filter: 'brightness(1)' },
+      { transform: `translate(${x}px, ${y}px) rotate(${angle}deg)`, filter: stretch ? 'brightness(1)' : 'brightness(1.17)' },
+      { transform: 'none', filter: 'brightness(1)' }
+    ], { id: 'spine-' + mode, duration: stretch ? 780 : 430, delay: height * (stretch ? 330 : 560), easing: 'ease-in-out' })
+    pulses.add(animation)
+    animation.onfinish = () => pulses.delete(animation)
+  })
+}
+function animateBones(dt: number) {
+  if (!bones.size || !props.spine) return
+  const matrix = props.spine.getScreenCTM()
+  if (!matrix || !matrix.d) return
+  const floor = (height - 3 - matrix.f) / matrix.d
+  for (const piece of bones.values()) {
+    const flight = piece.returning
+    if (flight) {
+      flight.elapsed += dt
+      const t = Math.max(0, Math.min(1, flight.elapsed / .63))
+      if (t === 1) {
+        removeBone(piece)
+        emit('pieces', [...bones.keys()])
+        continue
+      }
+      const ease = t * t * (3 - 2 * t)
+      const arc = Math.min(1.6, Math.abs(flight.from.y - piece.homeY) / 8) * Math.sin(Math.PI * ease)
+      piece.body.x = flight.from.x + (piece.homeX - flight.from.x) * ease - arc
+      piece.body.y = flight.from.y + (piece.homeY - flight.from.y) * ease
+      piece.body.angle = flight.from.angle * (1 - ease)
+    } else {
+      if (piece.body.settled) continue
+      piece.body = stepBody(piece.body, dt, floor, props.spine.viewBox.baseVal.width, .27)
+    }
+    const { x, y, angle } = piece.body
+    piece.element.setAttribute('transform', `translate(${x - piece.homeX} ${y - piece.homeY}) rotate(${angle * 180 / Math.PI})`)
+  }
+}
 function spawnDrop() {
-  if (!props.cup) return
-  const right = sequence++ % 2 === 0, point = sourcePoint(props.cup, right ? 33 : 8, 9)
-  if (!point) return
+  const rim = props.cup?.querySelector('.cup-rim')?.getBoundingClientRect()
+  if (!rim) return
+  const right = sequence++ % 2 === 0
+  const x = right ? rim.right : rim.left
+  const y = rim.top + rim.height / 2
   const surface = height * (1 - props.flooding)
-  drops.push({ x: point.x, y: point.y, vx: right ? 16 : -16, vy: 0, width: 2.5, height: 5, angle: 0, spin: 0,
-    floor: point.y < surface ? Math.min(surface, height - 3) : height - 3 })
+  drops.push({ x, y, vx: right ? 16 : -16, vy: 0, width: 2.5, height: 5, angle: 0, spin: 0,
+    floor: y < surface ? Math.min(surface, height - 3) : height - 3 })
 }
 function clipToIcon(svg: SVGSVGElement | null) {
   context!.save()
@@ -67,13 +156,14 @@ function clipToIcon(svg: SVGSVGElement | null) {
 }
 function draw(now: number) {
   frame = 0
-  if (!allowed() || props.paused) { last = 0; return }
+  if (!allowed() || props.paused) { wake(); return }
   const dt = last ? Math.min(.04, (now - last) / 1000) : 1 / 60
   last = now
   context!.clearRect(0, 0, width, height)
   if (waitingBones.length && now >= nextBoneAt) {
     const piece = waitingBones.shift()!
-    bones.set(piece.id, piece.body)
+    bones.set(piece.id, piece)
+    piece.element.dataset.motion = 'fall'
     nextBoneAt = now + 180
     emit('pieces', [...bones.keys()])
   }
@@ -103,40 +193,50 @@ function draw(now: number) {
     context!.beginPath(); context!.ellipse(ripple.x, ripple.y, 2 + ripple.age * 22, 1 + ripple.age * 3, 0, Math.PI, Math.PI * 2); context!.stroke()
   }
   context!.restore()
-  clipToIcon(props.spine)
-  for (const [id, body] of bones) {
-    const next = stepBody(body, dt, height - 3, width, .27); bones.set(id, next)
-    context!.save(); context!.translate(next.x, next.y); context!.rotate(next.angle); context!.fillStyle = props.boneColor
-    context!.beginPath(); context!.roundRect(-next.width / 2, -next.height / 2, next.width, next.height, 1); context!.fill(); context!.restore()
-  }
-  context!.restore()
+  animateBones(dt)
   if (now - metricsAt > 100) { counts.value = { water: drops.length, bones: bones.size, active: true }; metricsAt = now }
-  if (props.wet || drops.length || ripples.length || waitingBones.length || [...bones.values()].some(body => !body.settled)) frame = requestAnimationFrame(draw)
+  if (props.wet || drops.length || ripples.length || waitingBones.length || [...bones.values()].some(piece => piece.returning || !piece.body.settled)) frame = requestAnimationFrame(draw)
   else { last = 0; counts.value = { water: drops.length, bones: bones.size, active: false } }
 }
 function wake() {
   const enabled = allowed()
   emit('enabled', enabled)
+  if (reduced?.matches) restoreStaticPose()
   if (!enabled || props.paused) { if (frame) cancelAnimationFrame(frame); frame = 0; last = 0; counts.value = { ...counts.value, active: false }; return }
   if (!frame) frame = requestAnimationFrame(draw)
 }
 function reset() {
   if (!props.wet) { drops = []; ripples = []; debt = 0 }
-  if (!props.separation) { bones.clear(); waitingBones = []; nextBoneAt = 0; emit('pieces', []) }
-  synchronizeBones(); wake()
+  const recover = Boolean(props.recoveryId && props.recoveryId !== lastRecovery)
+  if ((lastRecovery && !props.recoveryId) || props.paused || props.separation > 0) cancelPulses()
+  lastRecovery = props.recoveryId
+  synchronizeBones(recover)
+  if (recover) pulseSpine('wake')
+  wake()
+}
+function stretchNearDeadline() {
+  if (props.nearDue && props.clockStart !== undefined && props.clockStart !== stretchedClock && !props.paused && allowed()) {
+    stretchedClock = props.clockStart
+    pulseSpine('stretch')
+  }
 }
 function environmentChanged() {
-  if (reduced?.matches) { drops = []; ripples = []; bones.clear(); waitingBones = []; nextBoneAt = 0; emit('pieces', []); context?.clearRect(0, 0, width, height) }
-  synchronizeBones(); wake()
+  if (document.hidden && !reduced?.matches) {
+    cancelPulses()
+    for (const piece of bones.values()) if (piece.returning) removeBone(piece)
+    emit('pieces', [...bones.keys()])
+  }
+  synchronizeBones(); wake(); stretchNearDeadline()
 }
-watch(() => [props.wet, props.spill, props.separation, props.cup, props.spine, props.paused], reset, { flush: 'post' })
+watch(() => props.nearDue, stretchNearDeadline, { flush: 'post' })
+watch(() => [props.wet, props.spill, props.separation, props.cup, props.spine, props.paused, props.recoveryId], reset, { flush: 'post' })
 onMounted(() => {
   context = canvas.value?.getContext('2d') ?? null
   reduced = matchMedia('(prefers-reduced-motion: reduce)')
   reduced.addEventListener('change', environmentChanged); document.addEventListener('visibilitychange', environmentChanged); window.addEventListener('resize', resize)
-  resize(); reset()
+  resize(); reset(); stretchNearDeadline()
 })
-onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame); reduced?.removeEventListener('change', environmentChanged); document.removeEventListener('visibilitychange', environmentChanged); window.removeEventListener('resize', resize); emit('enabled', false) })
+onBeforeUnmount(() => { cancelPulses(); if (frame) cancelAnimationFrame(frame); reduced?.removeEventListener('change', environmentChanged); document.removeEventListener('visibilitychange', environmentChanged); window.removeEventListener('resize', resize); emit('enabled', false) })
 </script>
 <template>
   <HydrationFlood :wet="wet" :level="flooding" :paused="paused"/>

@@ -1,3 +1,4 @@
+import type { AppIconStyle } from '../shared/app-icon'
 import type { WidgetSuite, ExtraWidgetKind } from './widget-suite'
 import { defaultSuite } from './widget-suite'
 import { defaultHydrationPlan, type HydrationPlan, type HydrationDay } from './hydration-plan'
@@ -317,6 +318,7 @@ export interface AppSettings {
 }
 
 export interface AppData {
+  appIcon: AppIconStyle
   suite: WidgetSuite
   settings: AppSettings
   hydrationDay: HydrationDay
@@ -381,6 +383,7 @@ export const defaultSettings: AppSettings = {
 }
 
 export const defaultData = (): AppData => ({
+  appIcon: 'organizer',
   suite: defaultSuite(),
   settings: structuredClone(defaultSettings),
   hydrationDay: { date: '', consumedMl: 0 },

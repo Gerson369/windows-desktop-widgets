@@ -10,6 +10,7 @@ import { normalizeReminderSettings } from './wellness-reminders'
 import { normalizeCollectionSorts, normalizeCollectionRules, normalizeDesktopPinnedPaths } from './desktop-collection'
 import { validWidgetLayout } from './widget-layout'
 import { healthWidgetSize } from './desktop-panels'
+import { normalizeAppIcon } from '../shared/app-icon'
 import { noteContent } from '../shared/note-content'
 
 interface LowDbAdapter {
@@ -40,6 +41,7 @@ export class DataStore {
     const data: AppData = {
       ...defaults,
       ...incoming,
+      appIcon: normalizeAppIcon(incoming.appIcon),
       settings: { ...defaults.settings, ...rawSettings },
       favorites: records<AppData['favorites'][number]>('favorites'),
       todos: records<AppData['todos'][number]>('todos'),

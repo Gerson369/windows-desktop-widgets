@@ -110,6 +110,29 @@ try {
   assert.equal(latestUndone.hydrationPlan.consumedMl, firstDrink.hydrationPlan.consumedMl)
   assert.equal(secondDrink.hydrationPlan.consumedMl, firstDrink.hydrationPlan.consumedMl + 1)
   checks.push('a newer water record replaces its own undo token; undo restores the previous drink without removing it')
+  const waterNotifications = async () => (await fs.readFile(path.join(directory, 'notifications.jsonl'), 'utf8')).trim()
+    .split('\n').map(line => JSON.parse(line)).filter(entry => entry.title === '到喝水时间了')
+  await clock(at(19, 45))
+  await main('window.toolbox.settings.update({hydrationIntervalMinutes:10})')
+  await clock(at(19, 55))
+  await until(async () => (await waterNotifications()).some(entry => entry.at === at(19, 55)))
+  await amount(250)
+  await complete('hydration')
+  await main('window.toolbox.settings.update({hydrationIntervalMinutes:5})')
+  assert.equal((await state()).state.hydration.dueAt, at(20))
+  await clock(at(20))
+  await amount(250)
+  const beforeQuietDrink = (await state()).hydrationPlan.consumedMl
+  assert.equal((await complete('hydration')).hydrationPlan.consumedMl, beforeQuietDrink + 250)
+  assert.equal((await waterNotifications()).some(entry => entry.at >= at(20)), false)
+  checks.push('19:55 delivers a scheduled notification; a cup due at 20:00 stays quiet and is still recordable')
+  await clock(at(24, 1))
+  await until(async () => {
+    const { hydrationDay } = await main('window.toolbox.data.get()')
+    return hydrationDay.date === '2026-11-16' && hydrationDay.consumedMl === 0
+  })
+  assert.equal((await waterNotifications()).some(entry => entry.at >= at(20)), false)
+  checks.push('midnight starts a new drinking day without an overnight notification')
   console.log(JSON.stringify({ ok: true, checks, directory }))
 } catch (error) { console.error(logs); throw error }
 finally {
