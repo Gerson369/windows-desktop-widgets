@@ -5,6 +5,7 @@ import type { AppData } from '../../../main/types'
 import { dateKey, daysUntil, focusRemaining } from '../../../main/widget-suite'
 import type { Countdown } from '../../../main/widget-suite'
 import { holidayCountdowns, hasVerifiedHolidayDates, holidayCalendarSource, holidayCalendarRange } from '../../../main/holiday-countdowns'
+import { almanacDateKey, dailyAlmanac } from '../../almanac'
 import AssistantIcon from '../AssistantIcon.vue'
 
 const props = defineProps<{ data: AppData; kind: 'clock' | 'countdown' | 'focus' }>()
@@ -17,6 +18,8 @@ const now = ref(Date.now()), zone = ref(''), title = ref(''), date = ref(dateKey
 const minutes = ref(Math.round(props.data.suite.focus.durationSeconds / 60)), error = ref(''), pending = ref(false)
 const allHolidays = ref(false)
 const today = computed(() => dateKey(now.value))
+const topDate = computed(() => props.kind === 'clock' ? almanacDateKey(now.value, props.data.suite.timeZones[0]) : '')
+const almanac = computed(() => dailyAlmanac(topDate.value))
 const dayTimestamp = computed(() => new Date(`${today.value}T12:00:00`).getTime())
 const countdowns = computed(() => props.data.suite.countdowns.map(item => ({ ...item, days: daysUntil(item.date, dayTimestamp.value) })))
 const holidays = computed(() => holidayCountdowns(today.value).map(item => ({ ...item, days: daysUntil(item.date, dayTimestamp.value) })))
@@ -64,13 +67,21 @@ async function removeDate(item: Countdown) {
   await nextTick(); countdownTitleInput.value?.focus()
 }
 function time(timeZone: string) { return new Intl.DateTimeFormat('zh-CN', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now.value) }
-function day(timeZone: string) { return new Intl.DateTimeFormat('zh-CN', { timeZone, month: 'long', day: 'numeric', weekday: 'short' }).format(now.value) }
+function day(timeZone: string) { return new Intl.DateTimeFormat('zh-CN', { timeZone, year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(now.value) }
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
   <section v-if="kind === 'clock'" class="time-panel world-clocks" aria-label="世界时钟">
+    <section v-if="almanac" class="world-clock almanac-detail" aria-label="今日宜忌">
+      <div class="time-section-heading"><h3>今日宜忌</h3><small>{{ topDate }}</small></div>
+      <dl>
+        <div><dt>宜</dt><dd>{{ almanac.yi.join('、') || '—' }}</dd></div>
+        <div><dt>忌</dt><dd>{{ almanac.ji.join('、') || '—' }}</dd></div>
+      </dl>
+      <p class="time-hint">传统黄历 · 仅供参考</p>
+    </section>
     <article v-for="item in data.suite.timeZones" :key="item" class="world-clock">
       <div class="time-section-heading"><b>{{ item }}</b><div class="time-actions"><button v-if="item !== data.suite.timeZones[0]" :aria-label="`顶部时区 ${item}`" :disabled="pending" @click="perform(() => api.suite.save({ timeZones: [item, ...data.suite.timeZones.filter(zone => zone !== item)] }))">设为顶部</button><button v-if="data.suite.timeZones.length > 1" class="time-icon-button" :aria-label="`移除时区 ${item}`" :disabled="pending" @click="perform(() => api.suite.save({ timeZones: data.suite.timeZones.filter(zone => zone !== item) }))"><AssistantIcon name="close"/></button></div></div>
       <strong class="world-clock-time">{{ time(item) }}</strong><small>{{ day(item) }}</small>
@@ -127,7 +138,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .time-text-button svg{width:13px;height:13px}
 .time-panel .time-hint{margin:8px 0 0;color:#b7c6bf;font-size:10px;line-height:1.6}
 .countdown-list,.holiday-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.countdown-item,.holiday-card{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 6px;border:1px solid #c1dfcc24;border-radius:12px;background:#c1dfcc08}
+.countdown-item,.holiday-card{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 6px;border:1px solid var(--widget-line,#c1dfcc24);border-radius:12px;background:color-mix(in srgb,#c1dfcc08 calc(var(--widget-decoration,1)*100%),transparent)}
 .countdown-item{min-height:0}
 .countdown-item>b,.holiday-card>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:500;line-height:14px}
 .countdown-item>b{padding-right:16px}
@@ -149,11 +160,16 @@ onBeforeUnmount(() => clearInterval(timer))
 .holiday-card{gap:2px}
 .holiday-source{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px}
 .world-clocks{display:grid;gap:10px}
-.world-clock{padding:12px;border:1px solid #c1dfcc24;border-radius:12px;background:#c1dfcc08}
+.world-clock{padding:12px;border:1px solid var(--widget-line,#c1dfcc24);border-radius:12px;background:color-mix(in srgb,#c1dfcc08 calc(var(--widget-decoration,1)*100%),transparent)}
 .world-clock .time-section-heading{margin-bottom:7px}
 .world-clock .time-section-heading>b{font-size:12px;font-weight:500;min-width:0;overflow-wrap:anywhere}
 .world-clock-time{display:block;font-size:32px;font-weight:400;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .world-clock>small{display:block;font-size:11px;line-height:1.6;color:#b7c6bf}
+.almanac-detail dl{display:grid;gap:6px;margin:0;font-size:12px;line-height:1.5}
+.almanac-detail dl>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.almanac-detail dt{font-weight:600;color:#b8e1ca}
+.almanac-detail dl>div+div dt{color:#ebc2ad}
+.almanac-detail dd{margin:0;overflow-wrap:anywhere}
 .time-actions{display:flex;gap:4px;align-items:center;flex-shrink:0}
 .time-actions>button{font-size:10px;padding:4px 7px}
 .suite-content .time-inline-form{display:flex;flex-wrap:nowrap;margin:4px 0 0;gap:6px}

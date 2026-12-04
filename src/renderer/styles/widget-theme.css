@@ -1,9 +1,23 @@
 :root {
   --widget-radius: 14px;
   --widget-control-radius: 8px;
-  --widget-line: #d9e8e32b;
   --widget-accent: #b8e1ca;
   --widget-muted: #c0cec8;
+}
+
+.assistant-panel{--widget-alpha:var(--widget-preview-alpha,var(--panel-alpha,.7))}
+.desktop-collection{--widget-alpha:var(--widget-preview-alpha,var(--collection-alpha,.46))}
+.health-panel{--widget-alpha:var(--widget-preview-alpha,var(--health-alpha,.7))}
+.suite-widget{--widget-alpha:var(--widget-preview-alpha,var(--suite-alpha,.7))}
+.desktop-module{--widget-alpha:var(--widget-preview-alpha,var(--module-alpha,.46))}
+.zone-window{--widget-alpha:var(--widget-preview-alpha,var(--zone-alpha,.46))}
+
+.assistant-panel,.desktop-collection,.health-panel,.suite-widget,.desktop-module,.zone-window{
+  --widget-surface:color-mix(in srgb,var(--widget-background,#232729) calc(var(--widget-alpha)*100%),transparent);
+  /* Fade decorative edges over the last ten points of transparency. */
+  --widget-decoration:clamp(0,calc(var(--widget-alpha)*10),1);
+  --widget-outline:color-mix(in srgb,#ffffff32 calc(var(--widget-decoration)*100%),transparent);
+  --widget-line:color-mix(in srgb,#d9e8e32b calc(var(--widget-decoration)*100%),transparent);
 }
 
 .assistant-panel, .desktop-collection, .health-panel, .suite-widget {

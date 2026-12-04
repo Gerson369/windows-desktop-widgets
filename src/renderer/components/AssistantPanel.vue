@@ -70,11 +70,11 @@ onMounted(async () => {
 onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEventListener('keydown', keydown) })
 </script>
 <template>
-  <main class="assistant-panel" :class="{ 'is-settings': settingsOpen }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
+  <main class="assistant-panel" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
     <header class="module-header assistant-header" @pointerdown="drag.start" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
       <WidgetAppIcon :style-id="data?.appIcon"/><b>{{settingsOpen ? '助手设置' : '桌面搭子'}}</b>
-      <button :title="collapsed ? '展开' : '收起'" :aria-label="collapsed ? '展开桌面搭子' : '收起桌面搭子'" @click="toggleCollapsed"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>
       <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
+      <button class="collapse-button" :title="collapsed ? '展开' : '收起'" :aria-label="collapsed ? '展开桌面搭子' : '收起桌面搭子'" :aria-expanded="!collapsed" @click="toggleCollapsed"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>
     </header>
     <SettingsPanel v-if="settingsVisited" v-show="settingsOpen && !collapsed" :section="settingsSection" @section="settingsSection=$event" @return="settingsOpen=false"/>
       <AssistantOverview v-if="data" v-show="!settingsOpen && !collapsed" :data="data" :active="active" @select="selectTool($event)"/>
@@ -90,14 +90,12 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEvent
   </main>
 </template>
 <style scoped>
-.assistant-panel.is-settings:not(:has(.settings-panel.is-appearance))>.assistant-header{background:#1c2024;color:#f0f3f2}
-
 .assistant-panel>:not(.assistant-flood){position:relative;z-index:1}.assistant-flood{position:absolute;inset:40px 0 0;z-index:0;pointer-events:none;transform:translateY(calc((1 - var(--water-level))*100%));transition:transform 1s linear;overflow:visible}.flood-surface{position:absolute;left:0;top:-12px;width:200%;height:calc(100% + 12px);fill:color-mix(in srgb,var(--overflow-color) 24%,transparent);animation:flood-swell 4s linear infinite}@keyframes flood-swell{from{transform:translateX(0)}to{transform:translateX(-50%)}}@media(prefers-reduced-motion:reduce){.assistant-flood{transition:none}.flood-surface{animation:none}}
 
-.assistant-panel{position:relative;isolation:isolate;height:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid #ffffff32;border-radius:var(--widget-radius,14px);background:color-mix(in srgb,var(--widget-background,#232729) calc(var(--widget-preview-alpha,var(--panel-alpha))*100%),transparent);color:var(--widget-text,#f4f7f6);font:var(--widget-font-size,14px) 'Microsoft YaHei UI',sans-serif}
+.assistant-panel{position:relative;isolation:isolate;height:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--widget-outline);border-radius:var(--widget-radius,14px);background:var(--widget-surface);color:var(--widget-text,#f4f7f6);font:var(--widget-font-size,14px) 'Microsoft YaHei UI',sans-serif}
 .assistant-panel>header button,.assistant-tools button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0;border-radius:var(--widget-control-radius,8px)}.assistant-panel>header button:hover,.assistant-tools button:hover{background:#ffffff16}.assistant-panel button:focus-visible{outline:2px solid #a4dbb6;outline-offset:-2px}.assistant-header svg,.assistant-tools svg{width:18px;height:18px;flex-shrink:0}
-.assistant-header{display:flex;align-items:center;gap:8px;flex:0 0 36px;padding:0 10px;cursor:move;touch-action:none;user-select:none}.assistant-header>b{margin-right:auto;font-size:13px;font-weight:600;letter-spacing:.02em}.assistant-header>svg{color:#b8ddc7}.assistant-header button{display:grid;place-items:center;width:28px;height:28px;border-radius:8px}
-.assistant-tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:2px 12px 8px;padding:3px;border:1px solid var(--widget-line,#d9e8e32b);border-radius:12px;flex:0 0 44px;gap:3px;background:#10251c18}.assistant-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;min-width:0;color:#c4d1ca}.assistant-tools button span{font-size:10px;line-height:12px;white-space:nowrap}.assistant-tools button[aria-selected=true]{background:#a4dbb625;color:#daf4e4;box-shadow:inset 0 0 0 1px #b8e1ca38}.assistant-tools button[aria-selected=true] svg{color:#b8e1ca}
+.assistant-header{display:flex;align-items:center;gap:8px;flex:0 0 36px;padding:0 12px;cursor:move;touch-action:none;user-select:none}.assistant-header>b{margin-right:auto;font-size:13px;font-weight:600;letter-spacing:.02em}.assistant-header>svg{color:#b8ddc7}.assistant-header button{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border-radius:8px}
+.assistant-tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:2px 12px 8px;padding:3px;border:1px solid var(--widget-line,#d9e8e32b);border-radius:12px;flex:0 0 44px;gap:3px;background:color-mix(in srgb,#10251c18 calc(var(--widget-decoration)*100%),transparent)}.assistant-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;min-width:0;color:#c4d1ca}.assistant-tools button span{font-size:10px;line-height:12px;white-space:nowrap}.assistant-tools button[aria-selected=true]{background:#a4dbb625;color:#daf4e4;box-shadow:inset 0 0 0 1px color-mix(in srgb,#b8e1ca38 calc(var(--widget-decoration)*100%),transparent)}.assistant-tools button[aria-selected=true] svg{color:#b8e1ca}
 .assistant-content{flex:1;min-height:0;overflow:hidden}.assistant-content :deep(.suite-widget){background:transparent;border:0;border-radius:0}.assistant-content :deep(.desktop-module){height:100%}.panel-message{padding:10px 14px;font-size:12px;line-height:1.6}.panel-message[role=alert]{color:#ffd0c6}
 @media(max-height:360px){.assistant-tools{flex-basis:40px}}
 </style>

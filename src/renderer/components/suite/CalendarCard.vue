@@ -251,7 +251,7 @@ onBeforeUnmount(() => { generation++; clearInterval(timer) })
 .calendar-day:nth-child(7){border-right:0}
 .calendar-day:hover{background:#a4dbb60a}
 .calendar-day.is-selected{background:#a4dbb612}
-.calendar-day.is-weekend{background:#00000012}
+.calendar-day.is-weekend{background:color-mix(in srgb,#00000012 calc(var(--widget-decoration,1)*100%),transparent)}
 .calendar-day.is-weekend.is-selected{background:#a4dbb612}
 .calendar-card .calendar-date-number{display:grid;place-items:center;flex:0 0 18px;width:20px;height:18px;min-height:18px;padding:0;border:0;background:transparent;border-radius:5px;font-size:11px;line-height:18px;color:#e4eee7}
 .calendar-day.is-outside .calendar-date-number{opacity:.4}

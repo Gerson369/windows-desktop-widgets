@@ -83,8 +83,8 @@ function stepFont(step: number) {
     <h3>组件样式</h3>
     <div class="transparency-setting">
       <label for="widget-transparency">透明度 <output for="widget-transparency">{{ draft.transparency }}%</output></label>
-      <input id="widget-transparency" v-model.number="draft.transparency" type="range" min="10" max="85" step="1" aria-describedby="transparency-hint" @input="previewTransparency" @change="saveTransparency"/>
-      <div class="slider-ends"><span>更实</span><span>更透</span></div>
+      <input id="widget-transparency" v-model.number="draft.transparency" type="range" min="0" max="100" step="1" aria-label="透明度" aria-describedby="transparency-hint" @input="previewTransparency" @change="saveTransparency"/>
+      <div class="slider-ends"><span>0% 不透明</span><span>100% 全透明</span></div>
       <p id="transparency-hint" class="settings-hint">拖动实时预览，松开后保存。文字与图标保持清晰。</p>
     </div>
     <label class="settings-row color-row">背景颜色 <span class="color-controls">
@@ -106,6 +106,9 @@ function stepFont(step: number) {
 </template>
 <style scoped>
 .transparency-setting{padding:10px 0 8px;border-bottom:1px solid var(--settings-border)}.transparency-setting label{display:flex;justify-content:space-between}.transparency-setting output{font-variant-numeric:tabular-nums}.transparency-setting input{width:100%;margin:6px 0 3px}.slider-ends{display:flex;justify-content:space-between;color:var(--settings-muted);font-size:11px}.transparency-setting p{margin-top:5px}
+.transparency-setting input[type=range]{appearance:none;height:20px;background:transparent}
+.transparency-setting input::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:#a9d9bf80}
+.transparency-setting input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--settings-accent)}
 .color-controls{display:flex;align-items:center;gap:8px;min-width:0}.color-controls input[type=color]{width:38px;height:30px;padding:2px;cursor:pointer}.color-controls .hex-input{width:92px;font-size:12px}
 .font-stepper{display:flex;align-items:stretch}.font-stepper input{width:48px;text-align:center;border-radius:0;padding:4px!important;appearance:textfield}.font-stepper input::-webkit-inner-spin-button{appearance:none}.font-stepper button{border-radius:0;padding:4px 10px}.font-stepper button:first-child{border-radius:6px 0 0 6px;border-right:0}.font-stepper button:last-child{border-radius:0 6px 6px 0;border-left:0}.appearance-scope{display:flex;align-items:center;gap:6px;margin:0;padding:0 2px}.appearance-scope svg{width:16px;height:16px}
 @media(max-width:340px){.color-controls{gap:5px}.color-controls .hex-input{width:80px}}

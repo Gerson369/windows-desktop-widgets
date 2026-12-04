@@ -27,9 +27,9 @@ h1, h2, h3, p { margin-top: 0; } h1 { margin-bottom: 10px; font-size: 23px; font
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 
 /* Shared widget colors keep foreground text separate from background opacity. */
-.desktop-collection{background:color-mix(in srgb,var(--widget-background,#232729) calc(var(--widget-preview-alpha,var(--collection-alpha,.46))*100%),transparent)!important;color:var(--widget-text,#f4f7f6)!important;font-size:var(--widget-font-size,14px)!important}
-.desktop-module{background:color-mix(in srgb,var(--widget-background,#232729) calc(var(--widget-preview-alpha,var(--module-alpha,.46))*100%),transparent)!important;color:var(--widget-text,#f4f7f6)!important}
-.zone-window{background:color-mix(in srgb,var(--widget-background,#232729) calc(var(--widget-preview-alpha,var(--zone-alpha,.46))*100%),transparent)!important;color:var(--widget-text,#f4f7f6)!important}
+.desktop-collection{color:var(--widget-text,#f4f7f6)!important;font-size:var(--widget-font-size,14px)!important}
+.desktop-module{color:var(--widget-text,#f4f7f6)!important}
+.zone-window{color:var(--widget-text,#f4f7f6)!important}
 .desktop-module.embedded,.zone-window.embedded{background:transparent!important;box-shadow:none}
 .widget-settings{background:var(--widget-background,#232729)!important;color:var(--widget-text,#f4f7f6)!important}
 .desktop-collection .file-item span,.desktop-module .desktop-todo span:not(.todo-overdue),.zone-window .zone-files span{font-size:calc(var(--widget-font-size,14px) - 2px)!important;color:var(--widget-text,#f4f7f6)!important}

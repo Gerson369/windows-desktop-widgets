@@ -135,6 +135,37 @@ try {
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.settings-tabs button')].map(button=>button.textContent.trim())`), ['健康', '外观', '桌面'])
   await select('.settings-tabs', '外观')
   const oldOpacity = (await get()).settings.desktopModuleOpacity
+  const alphaOf = (reader, selector, property) => reader(`(() => {
+    const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}))
+    const property = ${JSON.stringify(property)}
+    if (property.startsWith('border') && parseFloat(style[property.replace('Color', 'Width')]) === 0) return 0
+    const context = document.createElement('canvas').getContext('2d')
+    context.fillStyle = style[property]
+    context.fillRect(0, 0, 1, 1)
+    return context.getImageData(0, 0, 1, 1).data[3]
+  })()`)
+  for (const [transparency, alpha] of [[0, 255], [100, 0]]) {
+    await input('#widget-transparency', transparency, 'input')
+    await until(() => collection(`document.documentElement.style.getPropertyValue('--widget-preview-alpha') === '${alpha / 255}'`))
+    assert.equal(await alphaOf(evaluate, '.assistant-panel', 'backgroundColor'), alpha)
+    assert.equal(await alphaOf(collection, '.desktop-collection', 'backgroundColor'), alpha)
+    assert.equal((await get()).settings.desktopModuleOpacity, transparency === 0 ? oldOpacity : 100)
+    if (transparency === 100) {
+      for (const selector of ['.assistant-panel', '.settings-tabs', '.appearance-controls', '.transparency-setting', '.appearance-controls .settings-row', '.settings-save-status']) {
+        assert.equal(await alphaOf(evaluate, selector, 'borderTopColor'), 0, selector)
+        assert.equal(await alphaOf(evaluate, selector, 'borderBottomColor'), 0, selector)
+      }
+      assert.equal(await alphaOf(collection, '.desktop-collection', 'borderTopColor'), 0)
+      assert.ok(await alphaOf(evaluate, '.appearance-controls h3', 'color') > 0)
+      await evaluate(`document.querySelector('#widget-transparency').focus()`)
+      assert.equal(await evaluate(`document.activeElement.id`), 'widget-transparency')
+    }
+    await input('#widget-transparency', transparency)
+    await until(async () => (await get()).settings.desktopModuleOpacity === 100 - transparency)
+    await until(() => collection(`document.documentElement.style.getPropertyValue('--widget-preview-alpha') === ''`))
+    assert.equal(await alphaOf(evaluate, '.assistant-panel', 'backgroundColor'), alpha)
+    assert.equal(await alphaOf(collection, '.desktop-collection', 'backgroundColor'), alpha)
+  }
   await input('#widget-transparency', 62, 'input')
   await until(() => collection(`document.documentElement.style.getPropertyValue('--widget-preview-alpha')==='0.38'`))
   assert.equal(await evaluate(`document.querySelector('.appearance-preview')`), null)
@@ -143,13 +174,13 @@ try {
   }
   const liveBackground = await evaluate(`getComputedStyle(document.querySelector('.assistant-panel')).backgroundColor`)
   assert.equal(await collection(`getComputedStyle(document.querySelector('.desktop-collection')).backgroundColor`), liveBackground)
-  assert.equal((await get()).settings.desktopModuleOpacity, oldOpacity)
+  assert.equal((await get()).settings.desktopModuleOpacity, 0)
   for (const transparency of [20, 85, 40, 62]) {
     await input('#widget-transparency', transparency, 'input')
     const alpha = String((100 - transparency) / 100)
     await until(() => collection(`document.documentElement.style.getPropertyValue('--widget-preview-alpha')===${JSON.stringify(alpha)}`))
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('.assistant-panel')).backgroundColor`), await collection(`getComputedStyle(document.querySelector('.desktop-collection')).backgroundColor`))
-    assert.equal((await get()).settings.desktopModuleOpacity, oldOpacity)
+    assert.equal((await get()).settings.desktopModuleOpacity, 0)
   }
   await input('#widget-transparency', 62)
   await until(async () => (await get()).settings.desktopModuleOpacity===38)
@@ -176,7 +207,7 @@ try {
   await until(async () => (await get()).suite.background==='#28302f')
   await input('[aria-label="组件背景颜色"]', '#25312b', 'input'); await input('[aria-label="组件背景颜色"]', '#25312b')
   await until(async () => (await get()).suite.background==='#25312b')
-  report.checks.push('appearance updates its preview before release, saves opacity/color/font on change, and retains a failed disk-write draft for successful retry')
+  report.checks.push('appearance previews and persists both transparency endpoints, hides decorative borders without losing controls, and retries failed saves')
 
   await select('.settings-tabs', '桌面'); await select('.desktop-settings-tabs', '备份')
   for (let index=0; index<4; index++) {

@@ -23,6 +23,24 @@ test('suite validates dates, timezones, identifiers, sizes and focus without cha
   assert.throws(()=>suite.validateSuite({...value,countdowns:[{id:'same',title:'a',date:'2026-10-20'},{id:'same',title:'b',date:'2026-10-21'}]}),/重复/)
 })
 
+test('daily almanac follows the displayed civil date across timezone midnight', () => {
+  const { almanacDateKey, dailyAlmanac } = loadTypeScript('src/renderer/almanac.ts')
+  const timestamp = Date.parse('2026-12-03T16:00:00Z')
+  const shanghaiDate = almanacDateKey(timestamp, 'Asia/Shanghai')
+  const londonDate = almanacDateKey(timestamp, 'Europe/London')
+  assert.equal(shanghaiDate, '2026-12-04')
+  assert.equal(londonDate, '2026-12-03')
+  assert.equal(dailyAlmanac(shanghaiDate).yi[0], '嫁娶')
+  assert.deepEqual(dailyAlmanac(londonDate), {
+    yi: ['祭祀', '沐浴', '出行', '馀事勿取'],
+    ji: ['开市', '动土', '破土', '行丧', '安葬']
+  })
+  assert.equal(dailyAlmanac('2024-02-29').yi[0], '祭祀')
+  assert.equal(dailyAlmanac('2026-02-29'), null)
+  assert.equal(dailyAlmanac(almanacDateKey(NaN, 'Asia/Shanghai')), null)
+  assert.equal(dailyAlmanac(almanacDateKey(timestamp, 'Invalid/Zone')), null)
+})
+
 test('calendar details validate and round-trip without adding fields to old or cleared events',async()=>{
   const original={id:'meeting',title:'讨论',start:'2026-10-19T09:00:00.000Z',end:'2026-10-19T10:00:00.000Z',allDay:false,category:'work'}
   const validate=details=>suite.validateSuite({...suite.defaultSuite(),events:[{...original,...details}]}).events[0]

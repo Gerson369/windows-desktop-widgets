@@ -1,6 +1,6 @@
 {
   "name": "gerson-desktop-toolbox",
-  "version": "2.9.6",
+  "version": "2.9.7",
   "description": "桌面搭子：整理桌面、记下待办，到点提醒喝水和活动",
   "main": "out/main/index.js",
   "author": "Gerson",
@@ -23,6 +23,7 @@
     "ical.js": "^2.2.1",
     "jsqr": "^1.4.0",
     "lowdb": "^1.0.0",
+    "lunar-typescript": "1.8.7",
     "qrcode": "^1.5.4",
     "vue": "^3.5.13"
   },

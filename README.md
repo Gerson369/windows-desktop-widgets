@@ -4,9 +4,9 @@
 
 桌面搭子是 Windows 桌面整理工具。应用、文件和图片可分类收纳，常用项目可以置顶，输入名字就能在收纳框里查找。不用时收起面板，把空间留给壁纸。需要时还可以记待办、写便签，或设置喝水和活动提醒。
 
-**Windows 10 / 11 x64 · v2.9.6 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.7 · MIT 开源**
 
-[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.6) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.7) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
@@ -38,6 +38,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.7 | 2026-12-04 | 日期增加年份和当天宜忌，透明度支持 0%–100%，折叠按钮统一放到最右。 |
 | v2.9.6 | 2026-12-02 | 新增桌面快捷方式开关和两款图标。重绘喝水与活动组件，修复水杯毫升数超出容量的问题。 |
 | v2.9.1 | 2026-11-29 | 天气固定两行四格，便签正文随行数伸缩，更新限流时可从公开发布页查询。 |
 | v2.9.0 | 2026-11-28 | 设置底栏新增「检查更新」，可直接下载并更新当前使用的安装版或免安装版。 |
@@ -84,9 +85,9 @@
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.6/windows-desktop-widgets-2.9.6-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.6/windows-desktop-widgets-2.9.6-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.6/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 
@@ -121,7 +122,7 @@
 ## 升级与本地数据
 
 1. 升级前如需备份，可在 **设置 → 桌面 → 数据** 导出全部数据。导入备份会替换当前配置，请先保留现有备份。
-2. v2.9.0 及以后可在 **设置 → 检查更新** 下载对应的安装版或免安装版。v2.8.x 用户请手动下载 v2.9.6，再从系统托盘退出旧版，安装或打开新版本。
+2. v2.9.0 及以后可在 **设置 → 检查更新** 下载对应的安装版或免安装版。v2.8.x 用户请手动下载最新版，再从系统托盘退出旧版，安装或打开新版本。
 3. 启动后可在设置底栏确认版本，升级沿用已有本地数据和配置。
 
 待办、便签、计划、饮水记录、置顶与布局保存在本机。导出文件可能包含便签正文、文件路径和私人日历订阅地址，请妥善保管，勿提交到公共仓库。收纳分类与拖入引用不移动原文件；只有明确选择移动文件、重命名或回收站操作时才执行相应操作。

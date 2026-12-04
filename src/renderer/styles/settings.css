@@ -1,11 +1,21 @@
-/* Settings keep their own readable surfaces while desktop widgets remain translucent. */
-.settings-panel{--settings-bg:#1c2024;--settings-card:#252b30;--settings-border:#414b52;--settings-muted:#b5bec3;--settings-accent:#a9d9bf;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;background:var(--settings-bg);color:#f0f3f2;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",sans-serif;color-scheme:dark}
+/* Settings keep their controls legible while the surrounding decoration fades. */
+.settings-panel{
+  --settings-card:color-mix(in srgb,#252b30 calc(var(--widget-alpha)*65%),transparent);
+  --settings-border:color-mix(in srgb,#414b52 calc(var(--widget-decoration)*100%),transparent);
+  --settings-line:var(--settings-border);
+  --settings-control-bg:color-mix(in srgb,#202a28 calc(var(--widget-decoration)*100%),transparent);
+  --settings-muted:#b5bec3;
+  --settings-accent:#a9d9bf;
+  display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;
+  color:#f0f3f2;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",sans-serif;color-scheme:dark
+}
 .settings-panel *{box-sizing:border-box}
-.settings-panel.is-appearance{--settings-bg:transparent;--settings-card:transparent}
+.settings-panel.is-appearance{--settings-card:transparent}
 .settings-panel.is-appearance .settings-tabs,.settings-panel.is-appearance .settings-save-status{background:transparent}
 .settings-panel h2,.settings-panel h3,.settings-panel h4{margin:0;color:#f0f3f2;letter-spacing:0}
 .settings-panel h2{font-size:21px;font-weight:600;line-height:1.3}.settings-panel h3,.settings-panel h4{font-size:14px;font-weight:600}
-.settings-panel button,.settings-panel input,.settings-panel select{font:inherit;color:inherit;border:1px solid var(--settings-border);border-radius:8px;background:#202a28;padding:5px 8px;min-width:0;max-width:100%}
+.settings-panel button,.settings-panel input,.settings-panel select{font:inherit;color:inherit;border:1px solid var(--settings-border);border-radius:8px;background:var(--settings-control-bg);padding:5px 8px;min-width:0;max-width:100%}
+.settings-panel input[type=color]::-webkit-color-swatch{border-color:var(--settings-border)}
 .settings-panel button{cursor:pointer;min-height:28px}
 .settings-panel button:hover:not(:disabled){background:#344039}
 .settings-panel button:disabled{opacity:.48;cursor:not-allowed}
@@ -16,14 +26,14 @@
 .settings-panel input::placeholder{color:var(--settings-muted)}
 .settings-panel label{color:#e2e9e6}
 .settings-panel p{color:var(--settings-muted)}
-.settings-panel .settings-tabs{display:flex;gap:4px;flex:0 0 auto;margin:6px 10px 0;padding:2px;border-radius:12px;background:#272e33;border:1px solid #394148}
+.settings-panel .settings-tabs{display:flex;gap:4px;flex:0 0 auto;margin:8px 12px 0;padding:2px;border-radius:12px;background:var(--settings-card);border:1px solid var(--settings-border)}
 .settings-panel .settings-tabs button{flex:1;min-height:32px;border:1px solid transparent;background:transparent;color:#d0d8dc}
-.settings-panel .settings-tabs button[aria-pressed=true]{background:#2d3f37;border-color:#a9d9bf60;color:#d5efdf;font-weight:600}
+.settings-panel .settings-tabs button[aria-pressed=true]{background:color-mix(in srgb,#2d3f37 calc(var(--widget-decoration)*100%),transparent);border-color:color-mix(in srgb,#a9d9bf60 calc(var(--widget-decoration)*100%),transparent);color:#d5efdf;font-weight:600}
 .settings-body{flex:1;min-height:0;overflow:auto;padding:10px 12px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#58646c transparent}
 .settings-body>section{min-width:0}
 .settings-panel .settings-card{background:var(--settings-card);border:1px solid var(--settings-border);border-radius:10px;padding:10px;margin:0 0 8px;min-width:0}
 .settings-panel .settings-card-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-.settings-panel .settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #3b454c;min-width:0}
+.settings-panel .settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--settings-border);min-width:0}
 .settings-panel .settings-row:last-child{border-bottom:0;padding-bottom:0}
 .settings-panel .settings-row>div:first-child{min-width:0}
 .settings-panel .settings-row b{font-weight:500}
@@ -56,7 +66,7 @@
 .collection-rule-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
 .collection-rule-editor>button{justify-self:start}
 .settings-panel .backup-row>div{overflow-wrap:anywhere}.backup-row button{flex-shrink:0}
-.settings-panel .settings-save-status{display:flex;align-items:center;flex:0 0 auto;gap:8px;margin:0;padding:6px 12px;border-top:1px solid var(--settings-border);background:#20262b;font-size:11px;min-height:30px}
+.settings-panel .settings-save-status{display:flex;align-items:center;flex:0 0 auto;gap:8px;margin:0;padding:6px 12px;border-top:1px solid var(--settings-border);background:var(--settings-card);font-size:11px;min-height:30px}
 .settings-save-status>svg{width:16px;height:16px;color:var(--settings-accent);flex-shrink:0}.settings-save-status>span{overflow-wrap:anywhere;min-width:0}
 .settings-panel .settings-update-message{flex:0 0 auto;margin:0;padding:6px 12px;overflow-wrap:anywhere;font-size:12px}
 .settings-save-status .settings-update-button{margin-left:auto;flex-shrink:0;white-space:nowrap}
@@ -99,7 +109,7 @@
 .settings-panel .interval-field input{width:70px;min-height:30px;padding:4px 6px}
 .health-secondary-actions{display:grid;justify-items:start;gap:4px}
 .settings-panel .health-secondary-actions>.settings-link{font-size:12px;text-decoration:underline}
-.settings-panel .health-save-error{margin:0;padding:8px 10px;border:1px solid #e8a99f60;border-radius:6px;background:#e8a99f0a;color:#ffd0c6;font-size:12px;line-height:1.5}
+.settings-panel .health-save-error{margin:0;padding:8px 10px;border:1px solid color-mix(in srgb,#e8a99f60 calc(var(--widget-decoration)*100%),transparent);border-radius:6px;background:color-mix(in srgb,#e8a99f0a calc(var(--widget-decoration)*100%),transparent);color:#ffd0c6;font-size:12px;line-height:1.5}
 .health-save-error .settings-link{display:inline;font-size:12px}
 .settings-panel .health-reset-message{margin:0;font-size:12px;line-height:1.5;color:var(--settings-accent)}
 .settings-panel .health-reset-message[role=alert]{color:#ffd0c6}

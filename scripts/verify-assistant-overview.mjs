@@ -4,7 +4,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import {connect,until,closeAll} from './cdp-check-client.mjs'
-const directory=path.resolve('.overview-2.4.0-verified-e2e-data'),evidence=path.resolve('docs/evidence/overview-2.4.0'),port=9505
+const layoutOnly = process.argv.includes('--layout')
+if(layoutOnly) await fs.mkdir('output',{recursive:true})
+const evidence = layoutOnly ? await fs.mkdtemp(path.resolve('output/assistant-layout-')) : path.resolve('docs/evidence/overview-2.4.0')
+const directory = layoutOnly ? path.join(evidence,'test-data') : path.resolve('.overview-2.4.0-verified-e2e-data')
+const port = layoutOnly ? 9571 : 9505
 await fs.mkdir(directory,{recursive:true});await fs.mkdir(evidence,{recursive:true})
 for(const name of ['quit','snapshot'])await fs.rm(path.join(directory,name),{force:true})
 const env={...process.env,GERSON_E2E_DEBUG:'1',GERSON_E2E_DEBUG_PORT:String(port),GERSON_E2E_DATA_DIRECTORY:directory,GERSON_E2E_SKIP_DESKTOP:'1'};delete env.ELECTRON_RUN_AS_NODE
@@ -23,15 +27,126 @@ async function protocol(page,method,params){
  }
  return new Promise((resolve,reject)=>{const id=++session.nextId,timer=setTimeout(()=>{session.pending.delete(id);reject(Error('Protocol timeout'))},10000);session.pending.set(id,{resolve,reject,timer});session.ws.send(JSON.stringify({id,method,params}))})
 }
-async function screenshot(page,name){const result=await protocol(page,'Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(evidence,name),Buffer.from(result.data,'base64'))}
+async function screenshot(page,name,clip){const result=await protocol(page,'Page.captureScreenshot',{format:'png',clip});await fs.writeFile(path.join(evidence,name),Buffer.from(result.data,'base64'))}
+
+async function verifyLayout(targets, main, page, assistant, previewCity) {
+ const collection = targets.find(target => target.url.includes('desktopModule=quick'))
+ const collectionWindow = await connect(collection)
+ const resize = async (evaluate, id, width) => {
+  await fs.writeFile(path.join(directory,'resize'),JSON.stringify({id,width,height:720}))
+  await until(() => evaluate(`innerWidth===${width}`))
+ }
+ const findHeader = `(()=>{
+  const header=document.querySelector('.module-header'), button=header.querySelector('.collapse-button'), box=button.getBoundingClientRect()
+  const pixels=value=>Math.round(value*100)/100
+  return {rightGap:pixels(header.getBoundingClientRect().right-box.right),top:pixels(box.top),width:pixels(box.width),height:pixels(box.height),last:button===header.lastElementChild,expanded:button.getAttribute('aria-expanded')}
+ })()`
+ const selectAppearance = async () => {
+  await assistant(`document.querySelector('[aria-label="设置"]').click()`)
+  await until(() => assistant(`Boolean(document.querySelector('.settings-tabs button'))`))
+  await assistant(`[...document.querySelectorAll('.settings-tabs button')].find(button=>button.textContent==='外观').click()`)
+  await until(() => assistant(`document.querySelector('.settings-panel').classList.contains('is-appearance') && Boolean(document.querySelector('#widget-transparency'))`))
+ }
+ const collapseAndExpand = async evaluate => {
+  const collapse = `document.querySelector('.module-header .collapse-button')`
+  for(const expanded of ['false','true']){
+   await evaluate(`${collapse}.click()`)
+   await until(() => evaluate(`${collapse}.getAttribute('aria-expanded')==='${expanded}'`))
+  }
+ }
+ const panelPaint = (evaluate, selector) => evaluate(`(()=>{
+  const style=getComputedStyle(document.querySelector(${JSON.stringify(selector)}))
+  const context=new OffscreenCanvas(1,1).getContext('2d',{willReadFrequently:true})
+  const alpha=color=>{context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);return context.getImageData(0,0,1,1).data[3]}
+  const borders=['Top','Right','Bottom','Left'].map(side=>parseFloat(style['border'+side+'Width'])===0?0:alpha(style['border'+side+'Color']))
+  return [alpha(style.backgroundColor),Math.max(...borders)]
+ })()`)
+ report.layouts=[]
+ for(const width of [300,420]) {
+  await resize(assistant,'todos',width)
+  await resize(collectionWindow,'quick',width)
+  const assistantHeader=await assistant(findHeader), collectionHeader=await collectionWindow(findHeader)
+  assert.deepEqual(assistantHeader, collectionHeader)
+  assert.deepEqual([assistantHeader.rightGap,assistantHeader.width,assistantHeader.height,assistantHeader.last,assistantHeader.expanded],[12,28,28,true,'true'])
+  await until(() => assistant(`document.querySelectorAll('.almanac-summary-item').length===2 && Boolean(document.querySelector('.weather-details'))`))
+  const overview = await assistant(`(()=>{
+   const panel=document.querySelector('.assistant-overview'), weather=panel.querySelector('.overview-weather'), clock=panel.querySelector('.overview-clock'), almanac=panel.querySelector('.almanac-summary')
+   const bounds=element=>element.getBoundingClientRect(), stats=[...weather.querySelectorAll('.weather-details > span')].map(bounds)
+   const date=clock.querySelector('.overview-date'), day=bounds(date), headings=[bounds(clock.querySelector('strong')),bounds(weather.querySelector('.weather-main'))]
+   const center=row=>row.y+row.height/2
+   const dateText=date.textContent
+   const dateFits=()=>date.scrollWidth<=date.clientWidth+1 && bounds(date).height<=parseFloat(getComputedStyle(date).lineHeight)+1 && bounds(date).right<=bounds(clock).right
+   const actualDateFits=dateFits()
+   date.textContent='2026年12月31日周四'
+   const longestDateFits=dateFits()
+   date.textContent=dateText
+   return {width:innerWidth, weatherLines:stats.map(row=>row.y), weatherLastRow:center(stats.at(-1)), clockLastRow:center(bounds(almanac)),
+    dayLead:day.y, headingY:headings.map(row=>row.y), overflow:[panel,weather,clock,almanac].some(element=>element.scrollWidth>element.clientWidth+1),
+    dateText, actualDateFits, longestDateFits,
+    almanac:[...almanac.querySelectorAll('.almanac-summary-item')].map(element=>element.textContent)}
+  })()`)
+  assert.equal(overview.overflow,false)
+  assert.match(overview.dateText,/^\d{4}年\d{1,2}月\d{1,2}日/)
+  assert.equal(overview.actualDateFits,true,JSON.stringify(overview))
+  assert.equal(overview.longestDateFits,true,JSON.stringify(overview))
+  assert.equal(new Set(overview.weatherLines).size,2)
+  assert.ok(Math.abs(overview.weatherLastRow-overview.clockLastRow)<1, JSON.stringify(overview))
+  assert.match(overview.almanac[0],/^宜/)
+  assert.match(overview.almanac[1],/^忌/)
+  await screenshot(page,`overview-${width}.png`)
+  await assistant(`document.querySelector('#overview-clock').click()`)
+  await until(() => assistant(`Boolean(document.querySelector('.almanac-detail'))`))
+  if(width===300) await screenshot(page,'clock-almanac-300.png')
+  await assistant(`document.querySelector('[data-tool="todos"]').click()`)
+  await selectAppearance()
+  assert.deepEqual(await assistant(findHeader),assistantHeader)
+  await collapseAndExpand(assistant)
+  await collapseAndExpand(collectionWindow)
+  await until(() => assistant(`Boolean(document.querySelector('#widget-transparency')?.offsetWidth)`))
+  const updateSlider=async value=>assistant(`(()=>{const slider=document.querySelector('#widget-transparency');slider.value=${value};slider.dispatchEvent(new Event('input',{bubbles:true}));return [slider.min,slider.max,slider.value]})()`)
+  const saveSlider=async opacity=>{
+   await assistant(`document.querySelector('#widget-transparency').dispatchEvent(new Event('change',{bubbles:true}))`)
+   await until(() => main(`window.toolbox.data.get().then(data=>data.settings.desktopModuleOpacity===${opacity})`))
+   await until(() => assistant(`document.documentElement.style.getPropertyValue('--widget-preview-alpha')===''`))
+  }
+  assert.deepEqual(await updateSlider(0),['0','100','0'])
+  await saveSlider(100)
+  const opaquePaint = await panelPaint(assistant,'.assistant-panel')
+  assert.equal(opaquePaint[0],255)
+  await screenshot(page,`settings-opaque-${width}.png`)
+  assert.deepEqual(await updateSlider(100),['0','100','100'])
+  await until(async () => (await panelPaint(collectionWindow,'.desktop-collection')).every(alpha=>alpha===0))
+  assert.equal(await main('window.toolbox.data.get().then(data=>data.settings.desktopModuleOpacity)'),100)
+  for(const selector of ['.assistant-panel','.settings-panel','.settings-tabs','.appearance-controls','.transparency-setting']) {
+   const [background,border] = await panelPaint(assistant,selector)
+   assert.equal(border,0,`${selector} border alpha`)
+   if(selector==='.assistant-panel' || selector==='.settings-panel') assert.equal(background,0,`${selector} background alpha`)
+  }
+  await saveSlider(0)
+  await screenshot(page,`settings-transparent-${width}.png`)
+  report.layouts.push({overview,assistantHeader,collectionHeader,opaquePaint,transparentPaint:await panelPaint(assistant,'.assistant-panel')})
+  await updateSlider(30)
+  await saveSlider(70)
+  await assistant(`document.querySelector('[aria-label="返回助手"]').click()`)
+  await until(() => assistant(`Boolean(document.querySelector('#overview-clock').offsetWidth)`))
+ }
+ await resize(assistant,'todos',300)
+ await main(`window.toolbox.suite.save({cities:[${JSON.stringify(previewCity)}]})`)
+ await until(() => assistant(`document.querySelector('.weather-main b').textContent==='上海' && document.querySelector('.weather-details')?.textContent.includes('62%')`))
+ await screenshot(page,'overview-preview-300.png',{x:0,y:0,width:300,height:245,scale:1})
+ check('300px and 420px: matching collapse positions; balanced clock, almanac and weather; transparent slider live preview, persistence and paint')
+ report.ok=true
+}
 try{
- let targets;await until(async()=>{try{targets=await pages();return targets.some(page=>page.url.includes('desktopModule=todos'))}catch{return false}})
+ let targets;await until(async()=>{try{targets=await pages();return targets.some(page=>page.url.includes('desktopModule=todos')) && (!layoutOnly || targets.some(page=>page.url.includes('desktopModule=quick')))}catch{return false}})
  const main=await connect(targets.find(page=>!page.url.includes('?'))),page=targets.find(page=>page.url.includes('desktopModule=todos')),assistant=await connect(page)
- const city1={id:'fixture-gz',name:'广州 · 广东 · 中国',latitude:23.13,longitude:113.26},city2={id:'fixture-sh',name:'上海 · 中国',latitude:31.23,longitude:121.47}
- const reading=city=>({city,updatedAt:new Date().toISOString(),temperature:26,apparent:28,humidity:62,wind:9,code:2,days:[]})
+ const city1={id:'fixture-gz',name:layoutOnly?'广州长名称天气测试城区 · 广东 · 中国':'广州 · 广东 · 中国',latitude:23.13,longitude:113.26},city2={id:'fixture-sh',name:'上海 · 中国',latitude:31.23,longitude:121.47}
+ const reading=city=>({city,updatedAt:new Date().toISOString(),temperature:26,apparent:28,humidity:62,wind:layoutOnly?123.4:9,code:2,days:[],stale:layoutOnly})
  await fs.writeFile(path.join(directory,'service-fixtures.json'),JSON.stringify({weather:{[city1.id]:reading(city1),[city2.id]:reading(city2)},metrics:{at:Date.now(),cpu:12.3,memoryUsed:8*1073741824,memoryTotal:16*1073741824,gpu:23.4,down:102400,up:20480,batteries:[],warnings:[]}}))
  await main(`window.toolbox.suite.save({cities:${JSON.stringify([city1,city2])},timeZones:['Asia/Shanghai','Europe/London'],countdowns:Array.from({length:12},(_,i)=>({id:'count-'+i,title:'日期 '+i,date:'2026-12-20'}))})`)
  await until(()=>assistant(`document.querySelector('.weather-details')?.textContent.includes('62%') && document.querySelector('.overview-devices')?.textContent.includes('12.3%')`))
+ if(layoutOnly) await verifyLayout(targets,main,page,assistant,city2)
+ else {
  assert.deepEqual(await assistant(`[...document.querySelectorAll('[data-tool]')].map(button=>button.dataset.tool)`),['todos','calendar','notes','countdown','focus'])
  assert.match(await assistant(`document.querySelector('.overview-clock strong').textContent`),/^\d{2}:\d{2}:\d{2}$/)
  assert.ok(await assistant(`document.querySelector('.weather-details').textContent.includes('体感') && document.querySelector('.weather-details').textContent.includes('风速')`))
@@ -106,5 +221,6 @@ try{
  await screenshot(page,'hydration-ended.png')
  check('start and end share one row with an arrow; ended hydration is disabled and rejected by IPC while remaining water stays recorded')
  report.ok=true
+ }
 }catch(error){report.error=String(error);console.error(error);process.exitCode=1}
 finally{closeAll();for(const session of protocolSessions.values())session.ws.close();await fs.writeFile(path.join(directory,'quit'),'quit');const timer=setTimeout(()=>child.kill(),15000);await exited;clearTimeout(timer);await fs.writeFile(path.join(evidence,'runtime-report.json'),JSON.stringify(report,null,2));await fs.writeFile(path.join(evidence,'electron.log'),logs);console.log(JSON.stringify(report))}
