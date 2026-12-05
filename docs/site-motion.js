@@ -135,7 +135,7 @@ function enhanceImagePreview(dialog) {
       event.preventDefault()
       originLink = link
       originImage = thumbnail
-      title.textContent = link.querySelector('h3, .scene-label').textContent
+      title.textContent = link.querySelector('h3, .scene-label').textContent.replace(/^\d+/, '').trim()
       image.alt = originImage.alt.replace(/，点开看大图$/, '')
       image.width = Number(originImage.getAttribute('width'))
       image.height = Number(originImage.getAttribute('height'))
