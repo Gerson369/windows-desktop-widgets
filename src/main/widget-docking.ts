@@ -12,6 +12,16 @@ export function dockedWidgetBounds(child: WidgetBounds, dock: WidgetDock, parent
     case 'left':return {...child,x:parent.x-child.width,y:parent.y+dock.offset}
   }
 }
+
+export function compactDockedWidgetBounds(child: WidgetBounds, dock: WidgetDock, parent: WidgetBounds, full: WidgetBounds): WidgetBounds {
+  const intended = dockedWidgetBounds(child, dock, full)
+  const adjacent = dockedWidgetBounds(child, { ...dock, offset: 0 }, parent)
+  const clampToEdge = (value: number, start: number, parentSize: number, childSize: number) =>
+    Math.max(start + Math.min(0, parentSize - childSize), Math.min(start + Math.max(0, parentSize - childSize), value))
+  return dock.edge === 'top' || dock.edge === 'bottom'
+    ? { ...adjacent, x: clampToEdge(intended.x, parent.x, parent.width, child.width) }
+    : { ...adjacent, y: clampToEdge(intended.y, parent.y, parent.height, child.height) }
+}
 export function findWidgetDock(child: WidgetBounds, parents: Array<{id:string;bounds:WidgetBounds}>): WidgetDock | undefined {
   for(const direction of ['vertical','horizontal'])for(const {id,bounds:p} of parents){
     if(id!=='quick' && id!=='todos')continue

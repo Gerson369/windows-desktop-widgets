@@ -15,9 +15,9 @@ export function useDesktopDrag(allowTrigger = false) {
     frame=0
     void started.then(()=>window.toolbox.desktopModules.drag('end')).catch(report)
   }
-  const begin = () => {
+  const begin = (detach = false) => {
     active = true
-    started=window.toolbox.desktopModules.drag('start')
+    started=window.toolbox.desktopModules.drag('start', detach)
     void started.catch(error=>{active=false;report(error)})
   }
   const move=(event?: PointerEvent):void=>{
@@ -46,7 +46,7 @@ export function useDesktopDrag(allowTrigger = false) {
     event.preventDefault()
     const header=event.currentTarget as HTMLElement
     header.setPointerCapture(event.pointerId)
-    begin()
+    begin(event.altKey)
   }
   const consumeClick = (event: MouseEvent) => {
     if (!event.detail || !suppressClick) return false

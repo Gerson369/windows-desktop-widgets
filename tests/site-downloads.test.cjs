@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '../docs/index.html'), 'utf8')
 const initialTotal = html.match(/data-download-total>([^<]*)</)[1]
 const initialDetails = html.match(/data-download-details>([^<]*)</)[1]
 const editions = ['setup', 'portable']
-const packageVersion = require('../package.json').version
+const siteVersion = html.match(/data-release-version>v([^<]+)</)[1]
 
 function downloadUrls(version) {
   return editions.map(edition =>
@@ -56,14 +56,14 @@ test('switches both downloads and the version label to a complete release', asyn
 
 test('keeps both static downloads when GitHub rate-limits requests', async () => {
   const page = await loadPage({ ok: false, status: 403 })
-  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(siteVersion), version: `v${siteVersion}` })
   assert.equal(page.total, '下载统计暂不可用')
   assert.doesNotMatch(page.details, /\d/)
 })
 
 test('keeps both static downloads until the portable asset is uploaded', async () => {
   const page = await loadPage({ ok: true, json: async () => ({ ...release, assets: assets.slice(0, 1) }) })
-  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(siteVersion), version: `v${siteVersion}` })
 })
 
 test('an older GitHub response does not roll back the published download links', async () => {
@@ -72,7 +72,7 @@ test('an older GitHub response does not roll back the published download links',
     name: browser_download_url.split('/').pop(), browser_download_url, size: 1024, state: 'uploaded'
   }))
   const page = await loadPage({ ok: true, json: async () => ({ ...release, tag_name: `v${version}`, assets: olderAssets }) })
-  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(siteVersion), version: `v${siteVersion}` })
 })
 
 const countedRelease = {

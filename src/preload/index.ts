@@ -184,7 +184,7 @@ const toolbox = {
   },
   desktopModules: {
     hover: (expanded: boolean) => invoke<void>('desktopModules:hover', expanded),
-    drag: (action: 'start'|'move'|'end') => invoke<void>('desktopModules:drag',action),
+    drag: (action: 'start'|'move'|'end', detach?: boolean) => invoke<void>('desktopModules:drag', action, detach),
     update: (id: string, patch: { visible?: boolean; collapsed?: boolean; title?: string; keepHoverOpen?: boolean }) => invoke<import('../main/types').AppData>('desktopModules:update', id, patch),
     openMain: (section?: string) => invoke<void>('desktopModules:openMain', section)
   },

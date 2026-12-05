@@ -5,7 +5,8 @@ export const healthWidgetSize = { width: 216, height: 80 } as const
 export const compactHealthHeight = 48
 export const compactPanelSize = 48
 export const hasCompactPanel = (module: Pick<DesktopModule, 'kind'>): boolean => module.kind === 'todos' || module.kind === 'quick'
-export const isCompactPanelBounds = ({ width, height }: WidgetBounds): boolean => width === compactPanelSize && height === compactPanelSize
+export const isCompactPanelBounds = ({ width, height }: WidgetBounds): boolean =>
+  Math.abs(width - compactPanelSize) <= 2 && Math.abs(height - compactPanelSize) <= 2
 
 export function compactDesktopPanelBounds(panel: WidgetBounds, opensLeft: boolean): WidgetBounds {
   return {
@@ -19,7 +20,7 @@ export function dockParentBounds(displayed: WidgetBounds, compact: WidgetBounds,
 }
 
 export function desktopPanelsAreJoined(left: WidgetBounds, right: WidgetBounds): boolean {
-  return Math.abs(left.x + left.width - right.x) <= 1 && Math.abs(left.y - right.y) <= 1
+  return Math.abs(left.x + left.width - right.x) <= 2 && Math.abs(left.y - right.y) <= 2
 }
 
 export const assistantTools = [

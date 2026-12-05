@@ -38,6 +38,14 @@ export function draggedWidgetBounds(origin: WidgetBounds, anchor: {x:number;y:nu
   return {...origin,x:origin.x+pointer.x-anchor.x,y:origin.y+pointer.y-anchor.y}
 }
 
+export function enclosingWidgetBounds(bounds: [WidgetBounds, ...WidgetBounds[]]): WidgetBounds {
+  const x = Math.min(...bounds.map(item => item.x))
+  const y = Math.min(...bounds.map(item => item.y))
+  const right = Math.max(...bounds.map(item => item.x + item.width))
+  const bottom = Math.max(...bounds.map(item => item.y + item.height))
+  return { x, y, width: right - x, height: bottom - y }
+}
+
 /** Calculate magnetism from the proposed pointer position, never the previous snapped position. */
 export function snapWidgetBounds(raw: WidgetBounds, workArea: WidgetBounds, neighbors: WidgetBounds[], distance: number): WidgetBounds {
   const threshold = Math.max(6, Math.min(16, distance))

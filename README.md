@@ -2,11 +2,11 @@
 
 **桌面清爽，东西好找。**
 
-桌面搭子是 Windows 桌面整理工具。应用、文件和图片可分类收纳，常用项目可以置顶，输入名字就能在收纳框里查找。不用时收起面板，把空间留给壁纸。需要时还可以记待办、写便签，或设置喝水和活动提醒。
+桌面搭子帮你把散在 Windows 桌面上的应用、文件和图片分类收好。常用的可以置顶，想找时搜名字，不用时收起面板，把空间留给壁纸。待办、便签、日历和喝水活动提醒也可以随手打开。
 
-**Windows 10 / 11 x64 · v2.9.14 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.15 · MIT 开源**
 
-[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.14) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.15) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
@@ -39,6 +39,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.15 | 2026-12-05 | 三个组件吸附后整组拖动，修复折叠留缝、拖动跳位和重新吸附后分开的问题。 |
 | v2.9.14 | 2026-12-05 | 悬停展开、吸附后一起拖动，健康提醒收起只留三个图标，更新时可选择安装版或免安装版。 |
 | v2.9.7 | 2026-12-04 | 日期增加年份和当天宜忌，透明度支持 0%–100%，折叠按钮统一放到最右。 |
 | v2.9.6 | 2026-12-02 | 新增桌面快捷方式开关和两款图标。重绘喝水与活动组件，修复水杯毫升数超出容量的问题。 |
@@ -75,7 +76,7 @@
 2. **把今天的安排放到桌面。** 在待办页添加事项；在日历页点击右上角“+”新增，或点击日期，在浮窗里选择“新建日程”；填写事项、时间并选色。点击月历彩色事项先看详情，再点击“编辑日程”修改；地点和备注均可选填。倒数日会显示近期节日，也能添加自己的重要日期。
 3. **按自己的节奏设置提醒。** 点击“桌面搭子”右上角的设置按钮，在“健康”里设置每日目标、结束时间与提醒方式。喝水后点水杯，活动后点脊柱图标；悬停查看具体读数，误点后可在 15 秒内撤销。
 
-鼠标移到收起的标签上即可展开，点击可锁定或解锁，解锁后移开自动收起。两个标签吸附在一起时，按住任一标签即可一起拖动。
+鼠标移到收起的标签上即可展开，点击可锁定或解锁，解锁后移开自动收起。桌面搭子、桌面收纳和健康提醒吸附后，展开或收起都可以从任意一个拖动整组。想单独挪开健康提醒时，在它的空白处按住 Alt 拖动。
 
 希望开机就能用，可在 **设置 → 桌面 → 组件** 开启“开机启动”。点击系统托盘中的“桌面搭子”图标可以重新显示面板。
 
@@ -89,9 +90,9 @@
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.15/windows-desktop-widgets-2.9.15-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.15/windows-desktop-widgets-2.9.15-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.15/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 

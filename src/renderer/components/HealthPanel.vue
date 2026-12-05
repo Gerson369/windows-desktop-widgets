@@ -19,7 +19,7 @@ onMounted(async()=>{dispose=toolbox.data.onChanged(value=>data.value=value);try{
 onBeforeUnmount(()=>dispose?.())
 </script>
 <template>
-<main class="health-panel" aria-label="健康提醒" :class="{ 'docked-above': dockedAbove }" :style="{'--health-alpha':(data?.settings.desktopModuleOpacity ?? 70)/100}" @mouseenter="hover.enter" @mouseleave="hover.leave" @focusin="revealForKeyboard" @focusout="hover.blur" @pointerdown="startDrag" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
+<main class="health-panel" aria-label="健康提醒" title="拖动空白处移动，按住 Alt 可单独拖动健康提醒" :class="{ 'docked-above': dockedAbove }" :style="{'--health-alpha':(data?.settings.desktopModuleOpacity ?? 70)/100}" @mouseenter="hover.enter" @mouseleave="hover.leave" @focusin="revealForKeyboard" @focusout="hover.blur" @pointerdown="startDrag" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
 
  <p v-if="error" role="alert">{{error}}</p>
  <WellnessControls v-if="data" :data="data" :reveal-details="hover.open"/>

@@ -115,6 +115,9 @@ test('startup health normalization keeps saved docks for collapsed or hidden par
  const detached={id:'health',kind:'health',x:500,y:650,width:300,height:80}
  context.module.exports({desktopModules:[parent,detached]})
  assert.equal(detached.dock,undefined)
+ const alreadyDocked={id:'health',kind:'health',x:212,y:148,...healthWidgetSize,dock:{...savedDock}}
+ context.module.exports({desktopModules:[parent,alreadyDocked]})
+ assert.deepEqual(alreadyDocked.dock,savedDock,'the compact strip must not overwrite the saved expanded offset across a restart')
 })
 
 test('docked panels fit all four edges after moving or oversized resizing',()=>{
@@ -153,10 +156,32 @@ test('docked fitting preserves normal and collapsed layouts and minimum window s
  }
 })
 
+test('health attaches to the visible compact label on every edge', () => {
+ const {compactDockedWidgetBounds} = loadTypeScript('src/main/widget-docking.ts')
+ const {compactDesktopPanelBounds, isCompactPanelBounds} = loadTypeScript('src/main/desktop-panels.ts')
+ const full = {x:100,y:160,width:400,height:510}
+ const label = compactDesktopPanelBounds(full, true)
+ const health = {x:0,y:0,width:216,height:48}
+ for (const offset of [-140, 0, 200]) {
+  const dock = {parentId:'todos',offset}
+  const top = compactDockedWidgetBounds(health, {...dock,edge:'top'}, label, full)
+  const bottom = compactDockedWidgetBounds(health, {...dock,edge:'bottom'}, label, full)
+  const left = compactDockedWidgetBounds(health, {...dock,edge:'left'}, label, full)
+  const right = compactDockedWidgetBounds(health, {...dock,edge:'right'}, label, full)
+  assert.equal(top.y + top.height, label.y)
+  assert.equal(bottom.y, label.y + label.height)
+  assert.ok(bottom.x <= label.x && bottom.x + bottom.width >= label.x + label.width)
+  assert.deepEqual([left.x + left.width, left.y], [label.x, label.y])
+  assert.deepEqual([right.x, right.y], [label.x + label.width, label.y])
+ }
+ assert.equal(isCompactPanelBounds({width:48,height:50}), true)
+ assert.equal(isCompactPanelBounds({width:216,height:48}), false)
+})
+
 test('window callbacks snap every resized edge, honor disabled snapping and preserve dock fitting',()=>{
  const fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm'),{EventEmitter}=require('node:events')
  const source=fs.readFileSync('src/main/index.ts','utf8'),ast=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true)
- const declarations=['healthWindowHeight','snapDesktopModuleBounds','bindDesktopWidgetMovement'].map(name=>{
+ const declarations=['dockedHealth','healthWindowHeight','snapDesktopModuleBounds','bindDesktopWidgetMovement'].map(name=>{
   const statement=ast.statements.find(node=>ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name) && declaration.name.text===name))
   assert.ok(statement,`${name} exists`)
   return statement.getText(ast)
