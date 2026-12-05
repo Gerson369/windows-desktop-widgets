@@ -10,6 +10,21 @@ test('widget shape cuts all four corners and keeps the full middle after collaps
     for(const [x,y] of [[0,20],[width-1,20],[width/2,0],[width/2,height-1]])assert.equal(includes(x,y),true)
   }
 })
+test('compact desktop windows give their invisible hit region square corners and restore rounded corners on expansion',{skip:process.platform!=='win32'},()=>{
+  const { EventEmitter } = require('node:events')
+  const { bindRoundedWidgetShape, roundedWidgetShape } = loadTypeScript('src/main/widget-window-shape.ts')
+  const { compactPanelSize, isCompactPanelBounds } = loadTypeScript('src/main/desktop-panels.ts')
+  const window = new EventEmitter()
+  const shapes = []
+  let contentSize = [compactPanelSize, compactPanelSize]
+  window.getContentSize = () => contentSize
+  window.setShape = shape => shapes.push(shape)
+  bindRoundedWidgetShape(window, isCompactPanelBounds)
+  assert.deepEqual(shapes[0], [{ x: 0, y: 0, width: compactPanelSize, height: compactPanelSize }])
+  contentSize = [300, 450]
+  window.emit('resize')
+  assert.deepEqual(shapes[1], roundedWidgetShape(...contentSize))
+})
 function recovery(failure){
   const calls=[]
   const host=loadTypeScript('src/main/desktop-host.ts',{

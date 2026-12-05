@@ -9,6 +9,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 interface UpdateInstallPaths {
   downloadPath: string
   portablePath?: string
+  savedPortablePath?: string
   resourcesPath: string
 }
 
@@ -41,16 +42,23 @@ async function cachedUpdateHelper(resourcesPath: string): Promise<string> {
   }
 }
 
-export async function startAppUpdateInstall({ downloadPath, portablePath, resourcesPath }: UpdateInstallPaths): Promise<void> {
-  if (process.platform !== 'win32' || !isAbsolute(downloadPath) || !/\.exe$/i.test(downloadPath) ||
-      (portablePath !== undefined && (!isAbsolute(portablePath) || !/\.exe$/i.test(portablePath)))) {
+export async function startAppUpdateInstall({ downloadPath, portablePath, savedPortablePath, resourcesPath }: UpdateInstallPaths): Promise<void> {
+  const executablePaths = [downloadPath, ...[portablePath, savedPortablePath].filter(path => path !== undefined)]
+  if (process.platform !== 'win32' || (portablePath !== undefined && savedPortablePath !== undefined) ||
+      executablePaths.some(path => !isAbsolute(path) || !/\.exe$/i.test(path))) {
     throw new Error('无法确定 Windows 更新文件的位置。')
   }
   const directory = dirname(downloadPath)
   const helper = await cachedUpdateHelper(resourcesPath)
-  const child = spawn(helper, [downloadPath, String(process.pid),
-    ...(portablePath ? [portablePath, String(process.ppid)] : [])
-  ], { cwd: dirname(helper), windowsHide: true, detached: true, stdio: 'ignore' })
+  const args = [downloadPath, String(process.pid)]
+  if (portablePath) args.push(portablePath, String(process.ppid))
+  if (savedPortablePath) args.push(savedPortablePath)
+  // A new portable wrapper sets its own path; an installer must not inherit the old wrapper's identity.
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (/^PORTABLE_EXECUTABLE_(FILE|DIR|APP_FILENAME)$/i.test(key)) delete env[key]
+  }
+  const child = spawn(helper, args, { cwd: dirname(helper), windowsHide: true, detached: true, stdio: 'ignore', env })
   await once(child, 'spawn')
   child.unref()
 

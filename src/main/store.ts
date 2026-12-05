@@ -84,7 +84,7 @@ export class DataStore {
     data.settings.desktopIconSortOnboardingSeen = rawSettings.desktopIconSortOnboardingSeen === true
     data.settings.desktopHoverExpandEnabled = typeof rawSettings.desktopHoverExpandEnabled === 'boolean' ? rawSettings.desktopHoverExpandEnabled : defaults.settings.desktopHoverExpandEnabled
     data.settings.desktopHoverCollapseDelay = boundedNumber(rawSettings.desktopHoverCollapseDelay, 180, 2000, defaults.settings.desktopHoverCollapseDelay)
-    data.settings.desktopWidgetVersion = boundedNumber(rawSettings.desktopWidgetVersion, 0, 5, 0)
+    data.settings.desktopWidgetVersion = boundedNumber(rawSettings.desktopWidgetVersion, 0, 6, 0)
     data.settings.collectionSorts = normalizeCollectionSorts(rawSettings.collectionSorts)
     data.settings.collectionRules = normalizeCollectionRules(rawSettings.collectionRules)
     data.settings.healthSoundEnabled = rawSettings.healthSoundEnabled === true
@@ -116,7 +116,8 @@ export class DataStore {
     for(const item of data.desktopModules) if(!validWidgetDock(item.dock)) delete item.dock
     for(const item of [...data.desktopModules,...data.desktopZones]) {
       const bounds=item.preferredBounds
-      if(bounds && (![bounds.x,bounds.y,bounds.width,bounds.height].every(value=>typeof value==='number' && Number.isFinite(value)) || bounds.width<240 || bounds.height<('kind' in item && item.kind==='health' ? healthWidgetSize.height : 120))) delete item.preferredBounds
+      const minimum = 'kind' in item && item.kind === 'health' ? healthWidgetSize : { width: 240, height: 120 }
+      if(bounds && (![bounds.x,bounds.y,bounds.width,bounds.height].every(value=>typeof value==='number' && Number.isFinite(value)) || bounds.width < minimum.width || bounds.height < minimum.height)) delete item.preferredBounds
     }
     if (!data.desktopModules.length) data.desktopModules = defaults.desktopModules
     data.desktopZones = data.desktopZones.filter((item) => typeof item.name === 'string' && typeof item.visible === 'boolean' && typeof item.collapsed === 'boolean' && typeof item.locked === 'boolean' && Array.isArray(item.itemIds) && [item.x, item.y, item.width, item.height].every((value) => typeof value === 'number' && Number.isFinite(value)))

@@ -4,10 +4,9 @@ import { toolbox } from '../toolbox'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DesktopZoneWindow from './DesktopZoneWindow.vue'
 import AssistantIcon from './AssistantIcon.vue'
-import WidgetAppIcon from './WidgetAppIcon.vue'
 import { useDesktopDrag } from '../useDesktopDrag'
-import { useWidgetHover } from '../useWidgetHover'
-const titleDrag=useDesktopDrag()
+import { compactWidgetHoverDelay, useWidgetHover } from '../useWidgetHover'
+const titleDrag=useDesktopDrag(true)
 import { collectionItems, collectionTabs, collectionCategories, sortCollectionItems, normalizeCollectionSorts, selectCollectionPaths, type CollectionTab, type CollectionCategory, type CollectionItem } from '../../main/desktop-collection'
 import { renamedDesktopPaths } from '../../main/desktop-widgets'
 import type { AppData } from '../../main/types'
@@ -35,8 +34,11 @@ const icons = ref<Record<string, string>>({})
 const failedIcons = ref<Record<string,boolean>>({})
 const loadingIcons = new Set<string>()
 const moduleState = computed(() => data.value?.desktopModules.find(module => module.kind === 'quick'))
-const hover = useWidgetHover(() => Boolean(data.value?.settings.desktopHoverExpandEnabled), () => Boolean(moduleState.value?.collapsed), () => data.value?.settings.desktopHoverCollapseDelay || 360, () => titleDrag.active)
+const hover = useWidgetHover(() => Boolean(data.value?.settings.desktopHoverExpandEnabled), () => Boolean(moduleState.value?.collapsed), () => compactWidgetHoverDelay, () => titleDrag.active || busy.value, compactWidgetHoverDelay)
+const pinned = computed(() => moduleState.value?.collapsed === false)
 const collapsed = computed(() => Boolean(moduleState.value?.collapsed) && !hover.expanded.value)
+const desktopCollected = computed(() => Boolean(data.value?.settings.desktopCollected))
+const desktopToggleLabel = computed(() => desktopCollected.value ? '显示原桌面' : '重新整理')
 const tabs = computed(() => collectionTabs.map(tab => ({ ...tab, items: data.value ? collectionItems(data.value, tab.id) : [] })))
 const currentSort = computed(() => data.value?.settings.collectionSorts[activeTab.value] || { by: 'name' as const, direction: 'asc' as const })
 const visibleItems = computed(() => sortCollectionItems((tabs.value.find(tab => tab.id === activeTab.value)?.items || []).filter(item => (data.value?.suite.showSystemIcons !== false || !item.path.startsWith('shell:')) && (typeFilter.value==='all' || item.category===typeFilter.value || (typeFilter.value==='folder' && item.isDirectory)) && item.name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())), currentSort.value, data.value?.desktopPinnedPaths))
@@ -178,12 +180,16 @@ async function loadIcons(refresh = new Set<string>()) {
     }
   }))
 }
-async function toggleCollapsed() {
-  if (hover.expanded.value) { hover.cancel(); return }
-  if (moduleState.value) data.value = await api.desktopModules.update(moduleState.value.id, { collapsed: !moduleState.value.collapsed })
+async function togglePinned() {
+  if (!moduleState.value) return
+  const keepHoverOpen = pinned.value && hover.keepOpen()
+  if (pinned.value && !keepHoverOpen) hover.dismiss()
+  data.value = await api.desktopModules.update(moduleState.value.id, { collapsed: pinned.value, keepHoverOpen })
 }
-async function collect() { data.value = await api.desktop.collect(); void loadIcons() }
-async function release() { data.value = await api.desktop.release() }
+async function toggleDesktop() {
+  data.value = await (desktopCollected.value ? api.desktop.release() : api.desktop.collect())
+  void loadIcons()
+}
 async function openFile(path: string) {
   const error = await api.files.open(path)
   if (error) throw new Error(error)
@@ -357,12 +363,13 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
 </script>
 
 <template>
-  <main class="desktop-collection" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
+  <main class="desktop-collection" :class="{ 'widget-compact': collapsed }" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
     <header class="module-header collection-header" @pointerdown="!props.embedded && titleDrag.start($event)" @pointermove="titleDrag.move" @pointerup="titleDrag.finish" @pointercancel="titleDrag.finish" @lostpointercapture="titleDrag.finish">
-      <WidgetAppIcon :style-id="data?.appIcon"/><b>桌面收纳</b><span class="total-count">{{ tabs.find(tab => tab.id === 'all')?.items.length || 0 }}</span>
-      <button class="collect-button header-action" :disabled="busy || progress.busy" :aria-label="data?.settings.desktopCollected ? '重新整理' : '收纳桌面'" :title="busy ? '正在整理…' : data?.settings.desktopCollected ? '重新整理' : '收纳桌面'" @click="perform(collect)"><AssistantIcon name="refresh"/></button>
-      <button class="header-action" aria-label="显示原桌面" title="显示原桌面" :disabled="busy || !data?.settings.desktopCollected" @click="perform(release)"><AssistantIcon name="desktop"/></button>
-      <button class="collapse-button" :aria-label="collapsed ? '展开收纳框' : '收起收纳框'" :aria-expanded="!collapsed" :title="collapsed ? '展开' : '收起'" @click="perform(toggleCollapsed)"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>
+      <button class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" type="button" :aria-label="pinned ? '解锁桌面收纳' : '锁定桌面收纳'" :title="pinned ? '点击解锁' : '点击锁定展开'" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!moduleState || busy" @click="!titleDrag.consumeClick($event) && perform(togglePinned)"><AssistantIcon name="layout"/></button>
+      <template v-if="!collapsed">
+        <b>桌面收纳</b><span class="total-count">{{ tabs.find(tab => tab.id === 'all')?.items.length || 0 }}</span>
+        <button class="header-action" type="button" data-desktop-toggle :disabled="!data || busy || progress.busy" :aria-label="desktopToggleLabel" :title="desktopToggleLabel" @click="perform(toggleDesktop)"><AssistantIcon name="desktop"/></button>
+      </template>
     </header>
     <template v-if="!collapsed">
       <label v-if="projects.length" class="project-switch">收纳位置<select v-model="activeProject" aria-label="收纳位置"><option value="">桌面分类</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.name }}</option></select></label>
@@ -377,7 +384,7 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
           <div v-if="visibleItems.length" class="collection-files" role="listbox" aria-label="分类项目"><div v-for="(item, index) in visibleItems" :key="item.path" class="file-item" :class="{ selected: selectedPaths.has(item.path), pinned: item.pinned, 'pin-placeholder': previewIndex >= 0 && item.path === draggedPath }" :style="{ order: previewOrder(item, index) }" role="option" :aria-selected="selectedPaths.has(item.path)" tabindex="0" :data-path="item.path" :title="item.name + (item.pinned ? '（已置顶）' : '')" :draggable="renamingPath !== item.path" @click="selectItem(item, $event)" @focus="selectedPath = item.path" @contextmenu.prevent="contextMenu($event,item)" @dragstart="dragStart($event, item.path)" @dragend="endCollectionDrag" @dblclick="perform(() => openFile(item.path))" @keyup.enter="!renamingPath && perform(() => openFile(item.path))"><img v-if="icons[item.path] && !failedIcons[item.path]" :src="icons[item.path]" alt="" @error="failedIcons[item.path]=true"/><AssistantIcon v-else data-icon-fallback :name="item.path.startsWith('shell:') ? 'recycle' : 'file'"/><i v-if="item.pinned" class="file-pin" title="已置顶" aria-label="已置顶"><AssistantIcon name="pin"/></i><input v-if="renamingPath === item.path" v-model="renameDraft" class="rename-input" aria-label="新文件名" maxlength="255" @click.stop @dblclick.stop @keydown.stop @keyup.enter.stop="saveRename(item)" @keyup.esc.stop="renamingPath = ''" @blur="saveRename(item)"/><span v-else>{{ item.name }}</span><small v-if="renamingPath===item.path && message && messageFailed" class="rename-error" role="alert">{{message}}</small></div></div>
           <p v-else class="collection-empty">{{ search || typeFilter!=='all' ? '没有符合当前条件的项目，请清除搜索或筛选。' : '这个分类还没有项目' }}</p>
         </section>
-      <footer class="collection-footer"><span v-if="footerMessage" :role="footerFailed?'alert':'status'" :title="footerMessage">{{ footerMessage }}</span><span v-else>{{ data?.settings.desktopCollected ? '已收纳 · 新文件自动分类' : '原桌面已显示 · 点击顶部整理按钮可重新收纳' }}</span><span v-if="!footerMessage">F2 改名</span></footer>
+      <footer class="collection-footer"><span v-if="footerMessage" :role="footerFailed?'alert':'status'" :title="footerMessage">{{ footerMessage }}</span><span v-else>{{ desktopCollected ? '已收纳 · 新文件自动分类' : '原桌面已显示 · 点击电脑图标重新整理' }}</span><span v-if="!footerMessage">F2 改名</span></footer>
       </template>
       <div v-if="fileMenu" class="file-context-menu" role="menu" aria-label="文件操作" :style="{left:fileMenu.x+'px',top:fileMenu.y+'px'}" @keydown="menuKeydown"><button role="menuitem" data-menu-action="open" @click="chooseFileAction('open')">打开</button><button role="menuitem" data-menu-action="pin" :disabled="busy || selectedPaths.size > 1" @click="chooseFileAction('pin')">{{ fileMenu.item.pinned ? '取消置顶' : '置顶' }}</button><button role="menuitem" data-menu-action="rename" :disabled="fileMenu.item.path.startsWith('shell:') || selectedPaths.size > 1" @click="chooseFileAction('rename')">重命名 <small>F2</small></button><button role="menuitem" data-menu-action="reveal" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('reveal')">在文件夹中显示</button><button role="menuitem" data-menu-action="trash" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('trash')">{{selectedPaths.size>1?`将 ${selectedPaths.size} 项移到回收站`:'移到回收站'}}</button></div>
     </template>
@@ -394,7 +401,7 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
 :global(html), :global(body), :global(#app) { width:100%; height:100%; margin:0; overflow:hidden; background:transparent !important; }
 .desktop-collection { display:flex; flex-direction:column; width:100%; height:100%; overflow:hidden; border:1px solid var(--widget-outline); border-radius:var(--widget-radius,14px); background:var(--widget-surface); color:#f4f7f6; font-family:'Microsoft YaHei UI',sans-serif; font-size:12px; }
 button,input { font:inherit; color:inherit; }button { cursor:pointer; }button:disabled { opacity:.45; cursor:default; }button:focus-visible,input:focus-visible { outline:2px solid #addcc0; outline-offset:-2px; }svg { width:16px; height:16px; flex-shrink:0; }
-.collection-header { display:flex; align-items:center; flex:0 0 36px; gap:8px; padding:0 12px; -webkit-app-region:no-drag; touch-action:none; user-select:none; cursor:move; }.collection-header > svg { color:#b8ddc7; }.collection-header b { white-space:nowrap; font-size:13px; font-weight:600; }.total-count { color:#d1dbd8; font-size:11px; font-variant-numeric:tabular-nums; margin-right:auto; }.collection-header button { display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; -webkit-app-region:no-drag; }.collection-header button:hover { background:#ffffff16; }.collection-header button svg { width:18px; height:18px; }
+.collection-header { display:flex; align-items:center; flex:0 0 36px; gap:8px; padding:0 12px; -webkit-app-region:no-drag; touch-action:none; user-select:none; cursor:move; }.collection-header > svg { width:18px; height:18px; color:#b8ddc7; }.collection-header b { white-space:nowrap; font-size:13px; font-weight:600; }.total-count { color:#d1dbd8; font-size:11px; font-variant-numeric:tabular-nums; margin-right:auto; }.collection-header button:not(.compact-widget-button) { display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; -webkit-app-region:no-drag; }.collection-header button:not(.compact-widget-button):hover { background:#ffffff16; }.collection-header button:not(.compact-widget-button) svg { width:18px; height:18px; }
 .project-switch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 12px 6px;color:#d1dbd8;font-size:11px}.project-switch select{min-width:0;max-width:75%;padding:5px;background:var(--input);color:inherit;border:1px solid #ffffff28;border-radius:3px;font:inherit}.desktop-collection :deep(.zone-window.embedded){flex:1;min-height:0}
 .collection-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:0 0 33px; margin:0 12px; border-bottom:1px solid var(--widget-line,#d9e8e32b); gap:3px; }.collection-tabs button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; border-radius:8px 8px 0 0; min-width:0; border:0; border-bottom:2px solid transparent; background:transparent; color:#d1dbd8; padding:0; line-height:14px; white-space:nowrap; }.collection-tabs button:hover { color:#fff; background:#ffffff0b; }.collection-tabs .active { color:#d4efdf; border-bottom-color:#b8e1ca; background:#b8e1ca12; }.collection-tabs small { font-size:9px; line-height:10px; font-variant-numeric:tabular-nums; }.collection-tabs .drop-target { background:#a4dbb633; outline:1px solid #a4dbb6; }
 .collection-search { display:flex; align-items:center; flex:0 0 29px; min-width:0; gap:6px; margin:8px 12px 6px; padding:0 8px; border:1px solid var(--widget-line); border-radius:9px; background:color-mix(in srgb,#10201938 calc(var(--widget-decoration)*100%),transparent); color:#cfdbd5; }.collection-search svg { width:13px; height:13px; }.collection-search input { flex:1; min-width:0; width:0; height:28px; padding:0; border:0; background:transparent; caret-color:#b7e5c7; }.collection-search input::placeholder { color:#c1cec6; }.collection-search button { display:grid; place-items:center; flex:0 0 22px; width:22px; height:22px; padding:0; border:0; background:transparent; }

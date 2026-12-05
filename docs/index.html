@@ -10,8 +10,8 @@
   <meta property="og:title" content="桌面搭子 · 桌面清爽，东西好找">
   <meta property="og:description" content="把散在桌面上的图标分类收好，常用的双击就开。收起面板，留出地方看看喜欢的壁纸。免费下载 Windows 安装版或免安装版。">
   <link rel="icon" type="image/png" href="./site/icon.png">
-  <link rel="stylesheet" href="./site.css">
-  <script src="./downloads.js?v=20261201-reset" defer></script>
+  <link rel="stylesheet" href="./site.css?v=2.9.14">
+  <script src="./downloads.js?v=2.9.14" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至主要内容</a>
@@ -32,15 +32,15 @@
         <h1 id="hero-title">桌面清爽，<br><em>东西好找。</em></h1>
         <p class="summary">把散在桌面上的应用、文件和图片收进一个小面板。<br class="wide-only">想用时搜名字，平时收起来，留点地方看看壁纸。</p>
         <div class="actions" aria-label="Windows 版本下载">
-          <a class="button primary" data-download="setup" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-setup.exe"><span class="download-icon" aria-hidden="true">↓</span>下载安装版</a>
-          <a class="button secondary" data-download="portable" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-portable.exe">下载免安装版</a>
+          <a class="button primary" data-download="setup" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-setup.exe"><span class="download-icon" aria-hidden="true">↓</span>下载安装版</a>
+          <a class="button secondary" data-download="portable" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-portable.exe">下载免安装版</a>
         </div>
         <p class="download-help">想先试试？免安装版下载后双击就能用。</p>
         <div class="download-stats" role="status">
           <strong data-download-total>下载统计暂不可用</strong>
           <small class="download-breakdown"><span data-download-details>GitHub 正式版安装包与免安装包</span> · <a href="./site/download-baseline.json">起算记录</a> · <a href="https://api.github.com/repos/Gerson369/windows-desktop-widgets/releases?per_page=100">GitHub 记录 ↗</a></small>
         </div>
-        <p class="release"><span data-release-version>v2.9.7</span><span class="divider" aria-hidden="true">/</span>免费开源<span class="divider" aria-hidden="true">/</span><a href="https://github.com/Gerson369/windows-desktop-widgets/releases/latest">版本说明 <span aria-hidden="true">↗</span></a></p>
+        <p class="release"><span data-release-version>v2.9.14</span><span class="divider" aria-hidden="true">/</span>免费开源<span class="divider" aria-hidden="true">/</span><a href="https://github.com/Gerson369/windows-desktop-widgets/releases/latest">版本说明 <span aria-hidden="true">↗</span></a></p>
       </div>
       <figure class="desktop-figure">
         <div class="comparison">
@@ -60,24 +60,30 @@
     <section id="widgets" class="widgets" aria-labelledby="widgets-title">
       <div class="section-heading"><h2 id="widgets-title">收纳与小组件</h2><a class="text-link" href="https://github.com/Gerson369/windows-desktop-widgets#画面截图">查看全部截图 <span aria-hidden="true">↗</span></a></div>
       <div class="gallery">
-        <a class="card" href="./images/v2.8.8/collection-menu.png">
-          <div class="sample sample-files"><img src="./images/v2.8.8/collection-menu.png" width="540" height="1050" alt="收纳框内的文件分类和右键菜单" loading="lazy"></div>
+        <a class="card" href="./images/v2.9.14/collection-menu.png">
+          <div class="sample sample-files"><img src="./images/v2.9.14/collection-menu.png" width="570" height="795" alt="收纳框内的文件分类和右键菜单" loading="lazy"></div>
           <div class="card-heading"><h3>桌面收纳</h3><span aria-hidden="true">↗</span></div>
           <p>按分类浏览，或输入名字查找。把常用图标置顶，拖成自己顺手的次序，双击就能打开。</p>
         </a>
-        <a class="card" href="./images/v2.8.8/collapsed-widgets.png">
-          <div class="sample sample-collapsed"><img src="./images/v2.8.8/collapsed-widgets.png" width="1116" height="219" alt="桌面收纳和待办面板收起后仅显示标题栏" loading="lazy"></div>
-          <div class="card-heading"><h3>收起面板</h3><span aria-hidden="true">↗</span></div>
-          <p>把收纳框拖到桌面一角，不用时轻点箭头，只留一条标题栏。想找东西时再展开。</p>
+        <a class="card" href="https://github.com/Gerson369/windows-desktop-widgets#画面截图">
+          <div class="sample sample-collapsed"><div class="compact-pair">
+            <img src="./images/v2.9.14/todos-compact.png" width="72" height="72" alt="收起的桌面搭子标签" loading="lazy">
+            <img src="./images/v2.9.14/quick-compact.png" width="72" height="72" alt="收起的桌面收纳标签" loading="lazy">
+          </div></div>
+          <div class="card-heading"><h3>悬停展开</h3><span aria-hidden="true">↗</span></div>
+          <p>收起后只留两个小图标。想用哪个就把鼠标移过去，离开自动收起。点一下还能锁定展开。</p>
         </a>
-        <a class="card" href="./images/v2.8.8/health.png">
-          <div class="sample sample-health"><img src="./images/v2.8.8/health.png" width="450" height="120" alt="显示活动进度、今日饮水量与水杯的健康面板" loading="lazy"></div>
-          <div class="card-heading"><h3>待办与日常提醒</h3><span aria-hidden="true">↗</span></div>
-          <p>想起什么，顺手记条待办或写张便签。需要时也可以打开喝水和起身提醒。</p>
+        <a class="card" href="./images/v2.9.14/health-expanded.png">
+          <div class="sample sample-health"><div class="health-pair">
+            <img src="./images/v2.9.14/health-compact.png" width="324" height="72" alt="收起后浮在桌面上的脊柱、水瓶和水杯" loading="lazy">
+            <img src="./images/v2.9.14/health-expanded.png" width="324" height="120" alt="悬停后显示活动进度、已喝和剩余水量" loading="lazy">
+          </div></div>
+          <div class="card-heading"><h3>喝水与活动提醒</h3><span aria-hidden="true">↗</span></div>
+          <p>平时只留三个图标，悬停查看活动进度和水量。喝水后点杯子，活动后点脊柱。</p>
         </a>
       </div>
     </section>
   </main>
-  <footer class="wrap footer"><span>桌面搭子 <span class="divider" aria-hidden="true">/</span> MIT 开源</span><a href="https://github.com/Gerson369/windows-desktop-widgets/issues">反馈问题 <span aria-hidden="true">↗</span></a></footer>
+  <footer class="wrap footer"><span>桌面搭子 <span class="divider" aria-hidden="true">/</span> MIT 开源</span><div class="footer-links"><a href="https://github.com/Gerson369/windows-desktop-widgets/blob/main/CHANGELOG.md">更新日志 <span aria-hidden="true">↗</span></a><a href="https://github.com/Gerson369/windows-desktop-widgets/issues">反馈问题 <span aria-hidden="true">↗</span></a></div></footer>
 </body>
 </html>

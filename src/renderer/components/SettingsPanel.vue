@@ -4,7 +4,7 @@ import { toolbox } from '../toolbox'
 import { createSaveQueue } from '../save-queue'
 import { collectionCategories, type CollectionCategory } from '../../main/desktop-collection'
 import type { AppData, AppSettings } from '../../main/types'
-import type { AppUpdateResult } from '../../shared/app-update'
+import type { AppUpdateResult, UpdateEdition } from '../../shared/app-update'
 import SuiteSettings from './SuiteSettings.vue'
 import HydrationPlanSettings from './HydrationPlanSettings.vue'
 import OrganizerCenter from './OrganizerCenter.vue'
@@ -19,36 +19,49 @@ const emit = defineEmits<{ section: [value: string]; return: [] }>()
 const data = ref<AppData | null>(null)
 const appVersion = ref('读取中…')
 const updateResult = ref<AppUpdateResult>()
-const updatePending = ref<'check' | 'install' | null>(null)
+const updatePending = ref<'check' | UpdateEdition | null>(null)
+const updateError = ref('')
 const downloadPercent = ref(0)
+const editionLabels: Record<UpdateEdition, string> = { setup: '安装版', portable: '免安装版' }
 const updateLocked = computed(() => !!updatePending.value || updateResult.value?.status === 'installing')
 const updateButton = computed(() => {
-  if (updatePending.value === 'install') return '下载中…'
-  if (updatePending.value === 'check') return '检查中…'
-  if (updateResult.value?.status === 'available') return '下载并更新'
+  if (updatePending.value) return updatePending.value === 'check' ? '检查中…' : '下载中…'
   if (updateResult.value?.status === 'installing') return '更新中…'
-  if (updateResult.value?.status === 'error') return '重新检查'
+  if (updateError.value || updateResult.value?.status === 'available') return '重新检查'
   return '检查更新'
 })
+const updateChoiceDetails = computed(() => ({
+  setup: '打开安装向导',
+  portable: updateResult.value?.currentEdition === 'portable' ? '原位替换并重新打开' : '选择保存位置后运行'
+}))
 const updateMessage = computed(() => {
-  if (updatePending.value === 'install') return downloadPercent.value === 100 ? '下载完成，正在校验更新包…' : `正在下载更新包 ${downloadPercent.value}%`
   if (updatePending.value === 'check') return '正在检查新版本…'
+  if (updatePending.value) {
+    if (downloadPercent.value === 100) return '下载完成，正在校验更新包…'
+    const label = editionLabels[updatePending.value]
+    return downloadPercent.value ? `正在下载${label} ${downloadPercent.value}%` : `正在准备${label}…`
+  }
+  if (updateError.value) return updateError.value
   const result = updateResult.value
   if (!result) return ''
-  if (result.status === 'available') return `发现新版本 ${result.version}。确认更新后，下载完成时将退出当前应用。`
-  if (result.status === 'current') return '已是最新版本。'
+  const current = result.currentEdition ? ` · 当前为${editionLabels[result.currentEdition]}` : ''
+  if (result.status === 'available') return `发现新版本 ${result.version}${current}`
+  if (result.status === 'current') return `已是最新版本${current}`
   if (result.status === 'installing') return '下载完成，正在启动更新…'
-  return result.message || '检查更新失败，请重试。'
+  return ''
 })
-async function handleUpdate() {
+async function handleUpdate(edition?: UpdateEdition) {
   if (updateLocked.value) return
-  const action = updateResult.value?.status === 'available' ? 'install' : 'check'
+  updateError.value = ''
+  if (!edition) updateResult.value = undefined
   downloadPercent.value = 0
-  updatePending.value = action
+  updatePending.value = edition ?? 'check'
   try {
-    updateResult.value = await api.appUpdate[action]()
+    const result = edition ? await api.appUpdate.install(edition) : await api.appUpdate.check()
+    if (result.status === 'error') updateError.value = result.message || '更新服务暂时不可用，请重试。'
+    else updateResult.value = result
   } catch (error) {
-    updateResult.value = { status: 'error', message: error instanceof Error ? error.message : '更新服务暂时不可用，请重试。' }
+    updateError.value = error instanceof Error ? error.message : '更新服务暂时不可用，请重试。'
   } finally {
     updatePending.value = null
   }
@@ -148,7 +161,7 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
           <SuiteSettings :data="data" group="desktop" @return="emit('return')" @status="reportStatus('组件', $event)">
             <template #behavior>
               <div class="settings-row"><div><span>自动吸附</span><p class="settings-hint">靠近屏幕边缘时吸附</p></div><button class="settings-switch" role="switch" aria-label="自动吸附" :aria-checked="data.settings.snapMode !== 'none'" :disabled="busy" @click="perform(() => update({ snapMode: data!.settings.snapMode === 'none' ? 'edge' : 'none' }))"/></div>
-              <div class="settings-row"><div><span>悬停展开</span><p class="settings-hint">鼠标移入时展开组件</p></div><button class="settings-switch" role="switch" aria-label="悬停展开" :aria-checked="data.settings.desktopHoverExpandEnabled" :disabled="busy" @click="perform(() => update({ desktopHoverExpandEnabled: !data!.settings.desktopHoverExpandEnabled }))"/></div>
+              <div class="settings-row"><div><span>悬停展开</span><p class="settings-hint">指向收起的组件时展开，移开后收起。</p></div><button class="settings-switch" role="switch" aria-label="悬停展开" :aria-checked="data.settings.desktopHoverExpandEnabled" :disabled="busy" @click="perform(() => update({ desktopHoverExpandEnabled: !data!.settings.desktopHoverExpandEnabled }))"/></div>
               <div class="settings-row"><span>开机启动</span><button class="settings-switch" role="switch" aria-label="开机启动" :aria-checked="data.settings.autoStart" :disabled="busy" @click="perform(() => update({ autoStart: !data!.settings.autoStart }))"/></div>
               <DesktopShortcutSetting v-if="section === 'desktop' && desktopTab === 'components'" @saved="reportStatus('桌面快捷方式', $event)"/>
             </template>
@@ -191,10 +204,23 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
       </section>
     </div>
     <p v-else class="settings-loading">正在加载设置…</p>
-    <p v-if="updateMessage" class="settings-update-message" :class="{ 'settings-error': updateResult?.status === 'error' && !updatePending }" role="status">{{ updateMessage }}</p>
+    <p v-if="updateMessage" class="settings-update-message" :class="{ 'settings-error': updateError && !updatePending }" role="status">{{ updateMessage }}</p>
+    <div v-if="updateResult?.status === 'available'" class="settings-update-choices" role="group" aria-label="选择更新版本">
+      <div v-for="edition in updateResult.editions" :key="edition">
+        <button
+          type="button"
+          class="settings-update-edition"
+          :class="{ 'settings-primary': edition === updateResult.currentEdition }"
+          :aria-describedby="`update-detail-${edition}`"
+          :disabled="updateLocked"
+          @click="handleUpdate(edition)"
+        >更新{{ editionLabels[edition] }}</button>
+        <small :id="`update-detail-${edition}`">{{ updateChoiceDetails[edition] }}</small>
+      </div>
+    </div>
     <footer class="settings-save-status" :class="{ 'has-error': /失败|未保存/.test(displayMessage) }" role="status" aria-live="polite">
       <AssistantIcon :name="/失败|未保存/.test(displayMessage) ? 'bell' : 'check'"/><span>{{ displayMessage }}</span><button v-if="retry" class="settings-link" :disabled="busy" @click="perform(retry!)">重试</button>
-      <button type="button" class="settings-link settings-update-button" :disabled="updateLocked" @click="handleUpdate">{{ updateButton }}</button>
+      <button type="button" class="settings-link settings-update-button" :disabled="updateLocked" @click="handleUpdate()">{{ updateButton }}</button>
       <small class="settings-version" title="当前运行版本">版本 {{ appVersion }}</small>
     </footer>
   </section>

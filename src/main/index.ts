@@ -1,5 +1,5 @@
 import { captureWellnessUndo, validateWellnessUndo, type WellnessUndo } from './wellness-undo'
-import { desktopPanels, setPanelVisibility, assistantTools, assistantDetailTools, healthWidgetSize } from './desktop-panels'
+import { desktopPanels, setPanelVisibility, assistantTools, assistantDetailTools, healthWidgetSize, compactHealthHeight, compactPanelSize, compactDesktopPanelBounds, dockParentBounds, hasCompactPanel, isCompactPanelBounds, desktopPanelsAreJoined } from './desktop-panels'
 import { defaultSuite, validateSuite, extraWidgetKinds, widgetTitles, changeFocus, type WidgetSuite } from './widget-suite'
 import { agenda, validateCalendar } from './calendar-service'
 import { readFile, stat } from 'node:fs/promises'
@@ -14,7 +14,7 @@ import { createId, defaultData, type AppData, type AppSettings, type DesktopIcon
 import { store } from './store'
 import { synchronizeDesktopGroups, selectVisibleDesktopItems, canReuseDesktopInventory, desktopCoverageProblems, migrateDesktopCollection, placeStartupWidgets, desktopItemTargetZone } from './desktop-widgets'
 import { snapWidgetBounds, snapResizedWidgetBounds, draggedWidgetBounds, fitWidgetToWorkArea, type WidgetResizeEdge } from './widget-snap'
-import { dockedWidgetBounds, findWidgetDock, fitDockedParent } from './widget-docking'
+import { dockedWidgetBounds, findWidgetDock, fitDockedParent, type WidgetDock } from './widget-docking'
 import { bindRoundedWidgetShape } from './widget-window-shape'
 import { noteContent, noteContentLimit } from '../shared/note-content'
 import { registerAppUpdates } from './app-update-ipc'
@@ -47,7 +47,8 @@ const desktopModuleBoundsTimers = new Map<string, NodeJS.Timeout>()
 const draggingDesktopWidgets = new Set<string>()
 const resizingDesktopWidgets = new Set<string>()
 const isDesktopWidgetInteracting = (id: string): boolean => draggingDesktopWidgets.has(id) || resizingDesktopWidgets.has(id)
-const desktopDragOrigins = new Map<string,{bounds:Electron.Rectangle;pointer:Electron.Point}>()
+type DraggedPanel = { id: string; window: BrowserWindow; bounds: Electron.Rectangle }
+const desktopDragOrigins = new Map<string,{bounds:Electron.Rectangle;pointer:Electron.Point; companion?: DraggedPanel; group?: Electron.Rectangle}>()
 const hoverExpandedModules = new Set<string>()
 const applyingDesktopModuleBounds = new Set<string>()
 const desktopZoneWindows = new Map<string, BrowserWindow>()
@@ -269,48 +270,91 @@ const hideQuickSearchWindow = (): void => {
   }
 }
 
-const desktopModuleBounds = (module: DesktopModule): Electron.Rectangle => {
+const compactPanelVisible = (module: DesktopModule): boolean =>
+  hasCompactPanel(module) && module.collapsed && !(store.data.settings.desktopHoverExpandEnabled && hoverExpandedModules.has(module.id))
+
+const expandedPanelBounds = (module: DesktopModule): Electron.Rectangle => {
   const raw = {
-  x: Math.round(module.x),
-  y: Math.round(module.y),
-  width: module.kind==='health' ? healthWidgetSize.width : Math.max(240, Math.round(module.width)),
-  height: module.kind==='health' ? healthWidgetSize.height : module.collapsed && !hoverExpandedModules.has(module.id) ? 42 : Math.max(120, Math.round(module.height))
+    x: Math.round(module.x),
+    y: Math.round(module.y),
+    width: Math.max(300, Math.round(module.width)),
+    height: Math.max(module.kind === 'quick' ? 280 : 160, Math.round(module.height))
   }
-  if(module.kind==='health' && module.dock){
-    const parent=store.data.desktopModules.find(item=>item.id===module.dock!.parentId)
-    if(parent)return dockedWidgetBounds(raw,module.dock,desktopModuleBounds(parent))
+  const health = store.data.desktopModules.find(item => item.kind === 'health' && item.visible && item.dock?.parentId === module.id)
+  const display = screen.getAllDisplays().find(display => display.id === module.displayId) ?? screen.getDisplayMatching(raw)
+  const area = display.workArea
+  return health?.dock ? fitDockedParent(raw, { ...health, ...healthWidgetSize }, health.dock, area) : fitWidgetToWorkArea(raw, area)
+}
+
+const healthDockParentBounds = (parent: DesktopModule, displayed: Electron.Rectangle): Electron.Rectangle => {
+  if (!isCompactPanelBounds(displayed)) return displayed
+  const full = expandedPanelBounds(parent)
+  return dockParentBounds(displayed, compactDesktopPanelBounds(full, parent.kind === 'todos'), full)
+}
+
+const healthWindowHeight = (id: string): number =>
+  store.data.settings.desktopHoverExpandEnabled && !hoverExpandedModules.has(id) ? compactHealthHeight : healthWidgetSize.height
+
+const fullHealthBounds = (visible: Electron.Rectangle, dockEdge: WidgetDock['edge'] | undefined): Electron.Rectangle => ({
+  ...visible,
+  ...healthWidgetSize,
+  y: dockEdge === 'top' ? visible.y + visible.height - healthWidgetSize.height : visible.y
+})
+
+const desktopModuleBounds = (module: DesktopModule): Electron.Rectangle => {
+  if (module.kind !== 'health') {
+    const full = expandedPanelBounds(module)
+    return compactPanelVisible(module) ? compactDesktopPanelBounds(full, module.kind === 'todos') : full
   }
-  const health=store.data.desktopModules.find(item=>item.kind==='health' && item.visible && item.dock?.parentId===module.id)
-  return health?.dock ? fitDockedParent(raw,{...health,...healthWidgetSize},health.dock,screen.getDisplayMatching(raw).workArea) : raw
+  const full = { x: Math.round(module.x), y: Math.round(module.y), ...healthWidgetSize }
+  const height = healthWindowHeight(module.id)
+  const dock = module.dock
+  const parent = dock && store.data.desktopModules.find(item => item.id === dock.parentId)
+  if (dock && parent) return dockedWidgetBounds({ ...full, height }, dock, healthDockParentBounds(parent, desktopModuleBounds(parent)))
+  return { ...fitWidgetToWorkArea(full, screen.getDisplayMatching(full).workArea), height }
 }
 
 const followDockedHealth = (parentId: string, bounds: Electron.Rectangle): void => {
   const health=store.data.desktopModules.find(item=>item.kind==='health' && item.dock?.parentId===parentId)
   const window=health && desktopModuleWindows.get(health.id)
-  if(!health?.dock || !window || window.isDestroyed() || isDesktopWidgetInteracting(health.id))return
+  const parent = store.data.desktopModules.find(item => item.id === parentId)
+  if(!parent || !health?.dock || !window || window.isDestroyed() || isDesktopWidgetInteracting(health.id))return
   applyingDesktopModuleBounds.add(health.id)
-  try{window.setBounds(dockedWidgetBounds({...window.getBounds(),...healthWidgetSize},health.dock,bounds))}finally{applyingDesktopModuleBounds.delete(health.id)}
+  try{window.setBounds(dockedWidgetBounds({...window.getBounds(),width:healthWidgetSize.width,height:healthWindowHeight(health.id)},health.dock,healthDockParentBounds(parent, bounds)))}finally{applyingDesktopModuleBounds.delete(health.id)}
 }
 
-const snapDesktopModuleBounds = (movingId: string, raw: Electron.Rectangle, resizeEdge?: WidgetResizeEdge): Electron.Rectangle => {
+const snapDesktopModuleBounds = (movingId: string, raw: Electron.Rectangle, resizeEdge?: WidgetResizeEdge, companionId?: string): Electron.Rectangle => {
   const display = screen.getDisplayNearestPoint({ x: raw.x + Math.round(raw.width / 2), y: raw.y + Math.round(raw.height / 2) }).workArea
   const neighbors = [...desktopModuleWindows, ...desktopZoneWindows]
-    .filter(([id, window]) => id !== movingId && !window.isDestroyed() && window.isVisible())
-    .filter(([id])=> !(id==='health' && store.data.desktopModules.find(item=>item.id==='health')?.dock?.parentId===movingId))
+    .filter(([id, window]) => id !== movingId && id !== companionId && !window.isDestroyed() && window.isVisible())
+    .filter(([id])=> !(id==='health' && store.data.desktopModules.some(item=>item.id==='health' && item.dock && [movingId, companionId].includes(item.dock.parentId))))
     .map(([, window]) => window.getBounds())
   const distance = store.data.settings.desktopSnapDistance
   const snapped = store.data.settings.snapMode === 'none' ? raw : resizeEdge ? snapResizedWidgetBounds(raw, display, neighbors, distance, resizeEdge) : snapWidgetBounds(raw, display, neighbors, distance)
   const health=store.data.desktopModules.find(item=>item.kind==='health' && item.visible && item.dock?.parentId===movingId)
-  return health?.dock ? fitDockedParent(snapped,{...health,...healthWidgetSize},health.dock,display) : snapped
+  return health?.dock && !companionId && !isCompactPanelBounds(snapped) ? fitDockedParent(snapped,{...health,...healthWidgetSize},health.dock,display) : snapped
+}
+
+const joinedDesktopPanel = (id: string): DraggedPanel | undefined => {
+  if (store.data.settings.snapMode === 'none' || (id !== 'todos' && id !== 'quick')) return
+  const companionId = id === 'todos' ? 'quick' : 'todos'
+  const companion = desktopModuleWindows.get(companionId)
+  if (!companion || companion.isDestroyed() || !companion.isVisible() || isDesktopWidgetInteracting(companionId)) return
+  const assistant = store.data.desktopModules.find(module => module.id === 'todos')
+  const collection = store.data.desktopModules.find(module => module.id === 'quick')
+  if (assistant && collection && desktopPanelsAreJoined(expandedPanelBounds(assistant), expandedPanelBounds(collection))) {
+    return { id: companionId, window: companion, bounds: companion.getBounds() }
+  }
 }
 
 const bindDesktopWidgetMovement = (id: string, window: BrowserWindow, applying: Set<string>, persist: () => void): void => {
   if(id==='health')window.on('resize',()=>{
-    if(window.isDestroyed())return
+    if(window.isDestroyed() || applying.has(id))return
     const bounds=window.getBounds()
-    if(bounds.width===healthWidgetSize.width && bounds.height===healthWidgetSize.height)return
+    const height=healthWindowHeight(id)
+    if(bounds.width===healthWidgetSize.width && bounds.height===height)return
     applying.add(id)
-    try{window.setBounds({...window.getBounds(),...healthWidgetSize})}finally{applying.delete(id)}
+    try{window.setBounds({...bounds,width:healthWidgetSize.width,height})}finally{applying.delete(id)}
   })
 
   window.on('move',()=>{if(!window.isDestroyed())followDockedHealth(id,window.getBounds())})
@@ -341,37 +385,94 @@ const bindDesktopWidgetMovement = (id: string, window: BrowserWindow, applying: 
     }
     persist()
   })
-  window.on('resize', () => { if (!isDesktopWidgetInteracting(id)) persist() })
+  window.on('resize', () => {
+    if (!applying.has(id) && !isDesktopWidgetInteracting(id) && !store.data.desktopModules.find(item => item.id === id)?.collapsed) persist()
+  })
   window.on('resized', () => { if (resizingDesktopWidgets.delete(id)) persist() })
-  window.on('closed', () => { resizingDesktopWidgets.delete(id); draggingDesktopWidgets.delete(id); desktopDragOrigins.delete(id) })
+  window.on('closed', () => {
+    const companion = desktopDragOrigins.get(id)?.companion
+    if (companion) draggingDesktopWidgets.delete(companion.id)
+    resizingDesktopWidgets.delete(id); draggingDesktopWidgets.delete(id); desktopDragOrigins.delete(id)
+  })
 }
 
-const persistDesktopModuleBounds = (id: string, window: BrowserWindow): void => {
+const captureDesktopModuleMove = (id: string, window: BrowserWindow) => {
   if (applyingDesktopModuleBounds.has(id) || isDesktopWidgetInteracting(id)) return
-  const previousTimer = desktopModuleBoundsTimers.get(id)
-  if (previousTimer) clearTimeout(previousTimer)
+  const module = store.data.desktopModules.find(item => item.id === id)
+  if (!module || window.isDestroyed()) return
+  const visible = window.getBounds()
+  const compact = isCompactPanelBounds(visible)
+  const full = compact ? expandedPanelBounds(module) : visible
+  const movedFull = compact
+    ? dockParentBounds({ ...visible, height: full.height }, compactDesktopPanelBounds(full, module.kind === 'todos'), full)
+    : visible
+  return { id, window, module, bounds: movedFull, visible, compact }
+}
+
+const persistDesktopModuleBounds = (id: string, window: BrowserWindow, companion?: DraggedPanel): void => {
+  const moves = [captureDesktopModuleMove(id, window), companion && captureDesktopModuleMove(companion.id, companion.window)].filter(move => move !== undefined)
+  if (!moves.length) return
+  for (const move of moves) {
+    const timer = desktopModuleBoundsTimers.get(move.id)
+    if (timer) clearTimeout(timer)
+  }
   const timer = setTimeout(() => {
-    const module = store.data.desktopModules.find((item) => item.id === id)
-    if (!module || window.isDestroyed() || isDesktopWidgetInteracting(id)) return
-    const bounds = window.getBounds()
+    for (const move of moves) desktopModuleBoundsTimers.delete(move.id)
+    if (moves.some(move => move.window.isDestroyed() || isDesktopWidgetInteracting(move.id))) return
     void store.update((data) => {
-      const target = data.desktopModules.find((item) => item.id === id)
-      if (!target) return
-      target.x = bounds.x
-      target.y = bounds.y
-      target.displayId=screen.getDisplayMatching(bounds).id
-      if (!target.collapsed) {
-        target.width = bounds.width
-        target.height = bounds.height
+      for (const { id, bounds, visible, compact } of moves) {
+        const target = data.desktopModules.find((item) => item.id === id)
+        if (!target) continue
+        target.x = bounds.x
+        target.y = bounds.y
+        target.displayId=screen.getDisplayMatching(visible).id
+        if (!target.collapsed && !compact) {
+          target.width = bounds.width
+          target.height = bounds.height
+        }
+        target.preferredBounds={x:target.x,y:target.y,width:target.width,height:target.height}
+        if(id==='health') {
+          target.dock=findWidgetDock(visible,data.desktopModules.flatMap(parent => {
+            const window = desktopModuleWindows.get(parent.id)
+            return hasCompactPanel(parent) && window && !window.isDestroyed() && window.isVisible()
+              ? [{ id: parent.id, bounds: healthDockParentBounds(parent, window.getBounds()) }] : []
+          }))
+          const healthBounds = fullHealthBounds(visible, target.dock?.edge)
+          Object.assign(target, healthBounds, { preferredBounds: healthBounds })
+        }
+        const health=data.desktopModules.find(item=>item.kind==='health' && item.dock?.parentId===id)
+        const child=health && desktopModuleWindows.get(health.id)
+        if(health && child && !child.isDestroyed()) {
+          const healthBounds = fullHealthBounds(child.getBounds(), health.dock?.edge)
+          Object.assign(health, healthBounds, {preferredBounds:healthBounds})
+        }
       }
-      target.preferredBounds={x:target.x,y:target.y,width:target.width,height:target.height}
-      if(id==='health')target.dock=findWidgetDock(bounds,[...desktopModuleWindows].filter(([parentId,parent])=>['quick','todos'].includes(parentId) && !parent.isDestroyed() && parent.isVisible()).map(([parentId,parent])=>({id:parentId,bounds:parent.getBounds()})))
-      const health=data.desktopModules.find(item=>item.kind==='health' && item.dock?.parentId===id)
-      const child=health && desktopModuleWindows.get(health.id)
-      if(health && child && !child.isDestroyed())Object.assign(health,child.getBounds(),{preferredBounds:child.getBounds()})
-    }).then(broadcastData)
+    }).then(async () => {
+      if (moves.some(move => move.id === 'health' || hasCompactPanel(move.module) && store.data.desktopModules.some(compactPanelVisible))) await refreshDesktopModules()
+      broadcastData()
+    })
   }, 180)
-  desktopModuleBoundsTimers.set(id, timer)
+  for (const move of moves) desktopModuleBoundsTimers.set(move.id, timer)
+}
+
+const applyDesktopModuleLayout = (module: DesktopModule, window: BrowserWindow): void => {
+  const compact = compactPanelVisible(module)
+  const minimumWidth = module.kind === 'health' ? healthWidgetSize.width : compact ? compactPanelSize : 300
+  const minimumHeight = module.kind === 'health' ? compactHealthHeight : compact ? compactPanelSize : module.kind === 'quick' ? 280 : 160
+  const resizable = module.kind !== 'health' && !module.collapsed
+  applyingDesktopModuleBounds.add(module.id)
+  try {
+    const [currentWidth, currentHeight] = window.getMinimumSize()
+    if (currentWidth !== minimumWidth || currentHeight !== minimumHeight) window.setMinimumSize(minimumWidth, minimumHeight)
+    if (!isDesktopWidgetInteracting(module.id)) {
+      const bounds = desktopModuleBounds(module)
+      const current = window.getBounds()
+      if (bounds.width !== current.width || bounds.height !== current.height || bounds.x !== current.x || bounds.y !== current.y) window.setBounds(bounds)
+    }
+    if (window.isResizable() !== resizable) window.setResizable(resizable)
+  } finally {
+    applyingDesktopModuleBounds.delete(module.id)
+  }
 }
 
 const refreshDesktopModules = async (): Promise<void> => {
@@ -390,8 +491,8 @@ const refreshDesktopModules = async (): Promise<void> => {
         backgroundColor: '#00000000',
         hasShadow: false,
         resizable: module.kind!=='health' && !module.collapsed,
-        minWidth: 300,
-        minHeight: module.kind==='health' ? healthWidgetSize.height : 42,
+        minWidth: module.kind==='health' ? healthWidgetSize.width : compactPanelVisible(module) ? compactPanelSize : 300,
+        minHeight: module.kind==='health' ? compactHealthHeight : compactPanelVisible(module) ? compactPanelSize : module.kind === 'quick' ? 280 : 160,
         maxWidth: module.kind==='health' ? healthWidgetSize.width : undefined,
         maxHeight: module.kind==='health' ? healthWidgetSize.height : undefined,
         skipTaskbar: true,
@@ -399,7 +500,7 @@ const refreshDesktopModules = async (): Promise<void> => {
         webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
       })
       desktopModuleWindows.set(module.id, window)
-      bindRoundedWidgetShape(window)
+      bindRoundedWidgetShape(window, hasCompactPanel(module) ? isCompactPanelBounds : undefined)
       hardenRendererWindow(window)
       const moduleId = module.id
       bindDesktopWidgetMovement(moduleId, window, applyingDesktopModuleBounds, () => persistDesktopModuleBounds(moduleId, window!))
@@ -419,12 +520,7 @@ const refreshDesktopModules = async (): Promise<void> => {
       })
       await loadRenderer(window, { desktopModule: module.id })
     }
-    applyingDesktopModuleBounds.add(module.id)
-    if(module.kind==='health')window.setMaximumSize(healthWidgetSize.width,healthWidgetSize.height)
-    window.setMinimumSize(300, module.kind==='health' ? healthWidgetSize.height : module.collapsed && !hoverExpandedModules.has(module.id) ? 42 : module.kind === 'quick' ? 280 : 160)
-    if (!isDesktopWidgetInteracting(module.id)) window.setBounds(desktopModuleBounds(module))
-    window.setResizable(module.kind!=='health' && !module.collapsed)
-    applyingDesktopModuleBounds.delete(module.id)
+    applyDesktopModuleLayout(module, window)
     if (module.visible && !widgetsTemporarilyHidden) { if(window.isMinimized()) window.restore(); window.showInactive() }
     else window.hide()
   }
@@ -482,7 +578,7 @@ const updateDesktopZone = async (id: string, patch: Partial<Pick<DesktopZone, 'n
   return result
 }
 
-const updateDesktopModule = async (id: string, patch: Partial<Pick<DesktopModule, 'visible' | 'collapsed' | 'title'>>): Promise<AppData> => {
+const updateDesktopModule = async (id: string, patch: Partial<Pick<DesktopModule, 'visible' | 'collapsed' | 'title'>>, keepHoverOpen = false): Promise<AppData> => {
   if (id === 'quick' && patch.visible === false && store.data.settings.desktopCollected) await stopDesktopCollection()
   const result = await store.update((data) => {
     const module = data.desktopModules.find((item) => item.id === id)
@@ -491,8 +587,13 @@ const updateDesktopModule = async (id: string, patch: Partial<Pick<DesktopModule
     if (typeof patch.collapsed === 'boolean') module.collapsed = patch.collapsed
     if (typeof patch.title === 'string') module.title = patch.title.slice(0, 24)
   })
+  if (keepHoverOpen && patch.collapsed === true && result.settings.desktopHoverExpandEnabled) hoverExpandedModules.add(id)
+  else if (patch.visible === false || patch.collapsed !== undefined) hoverExpandedModules.delete(id)
   broadcastData()
-  await refreshDesktopModules()
+  const window = desktopModuleWindows.get(id)
+  const module = result.desktopModules.find(item => item.id === id)
+  if (patch.collapsed !== undefined && patch.visible === undefined && module && window && !window.isDestroyed()) applyDesktopModuleLayout(module, window)
+  else await refreshDesktopModules()
   return result
 }
 
@@ -802,7 +903,7 @@ const resetDesktopControlDefaults = async (): Promise<AppData> => {
     draft.settings.hideDesktopIcons = false
     draft.settings.desktopIconAutoSortEnabled = false
     draft.settings.desktopIconSortOnboardingSeen = false
-    draft.settings.desktopHoverExpandEnabled = false
+    draft.settings.desktopHoverExpandEnabled = defaults.desktopHoverExpandEnabled
     draft.settings.desktopHoverCollapseDelay = defaults.desktopHoverCollapseDelay
   })
   applySettings(data.settings)
@@ -1526,7 +1627,7 @@ const registerIpc = (): void => {
     broadcastData()
     return data
   })
-  ipcMain.handle('desktopModules:update', async (_event, id: unknown, patch: unknown) => {
+  ipcMain.handle('desktopModules:update', async (event, id: unknown, patch: unknown) => {
     if (typeof id !== 'string' || !patch || typeof patch !== 'object') throw new Error('桌面模块更新参数无效。')
     const source = patch as Record<string, unknown>
     const safe: Partial<Pick<DesktopModule, 'visible' | 'collapsed' | 'title'>> = {}
@@ -1534,16 +1635,22 @@ const registerIpc = (): void => {
     if (typeof source.collapsed === 'boolean') safe.collapsed = source.collapsed
     if (typeof source.title === 'string') safe.title = source.title
     if (!Object.keys(safe).length) throw new Error('没有可更新的桌面模块字段。')
-    return updateDesktopModule(id, safe)
+    const keepHoverOpen = source.keepHoverOpen === true && desktopModuleWindows.get(id)?.webContents === event.sender
+    return updateDesktopModule(id, safe, keepHoverOpen)
   })
   ipcMain.handle('desktopModules:openMain', (_event, section?: string) => showMainWindow(section))
-  ipcMain.handle('desktopModules:hover', async (event, expanded: unknown) => {
+  ipcMain.handle('desktopModules:hover', (event, expanded: unknown) => {
     if (typeof expanded !== 'boolean') throw new Error('展开状态无效。')
     const entry = [...desktopModuleWindows].find(([, window]) => !window.isDestroyed() && window.webContents === event.sender)
     if (!entry) throw new Error('只能展开当前组件。')
-    if (expanded && store.data.settings.desktopHoverExpandEnabled) hoverExpandedModules.add(entry[0])
-    else hoverExpandedModules.delete(entry[0])
-    await refreshDesktopModules()
+    const [id, window] = entry
+    const module = store.data.desktopModules.find(item => item.id === id)
+    if (!module || (!hasCompactPanel(module) && module.kind !== 'health')) return
+    const shouldExpand = expanded && (module.collapsed || module.kind === 'health') && window.isVisible() && store.data.settings.desktopHoverExpandEnabled
+    if (shouldExpand === hoverExpandedModules.has(id)) return
+    if (shouldExpand) hoverExpandedModules.add(id)
+    else hoverExpandedModules.delete(id)
+    applyDesktopModuleLayout(module, window)
   })
   ipcMain.handle('desktopModules:drag', (event, action: unknown) => {
     if(!['start','move','end'].includes(String(action))) throw new Error('拖动操作无效。')
@@ -1551,19 +1658,45 @@ const registerIpc = (): void => {
     if(!entry) throw new Error('只能移动当前桌面组件。')
     const [id,window]=entry
     if(action==='start') {
-      desktopDragOrigins.set(id,{bounds:window.getBounds(),pointer:screen.getCursorScreenPoint()})
+      if (desktopDragOrigins.has(id) || isDesktopWidgetInteracting(id)) return
+      const bounds = window.getBounds()
+      const companion = joinedDesktopPanel(id)
+      let group: Electron.Rectangle | undefined
+      if (companion) {
+        const panels = store.data.desktopModules.filter(module => module.id === id || module.id === companion.id).map(expandedPanelBounds)
+        const x = Math.min(...panels.map(panel => panel.x))
+        const y = Math.min(...panels.map(panel => panel.y))
+        group = {
+          x, y, width: Math.max(...panels.map(panel => panel.x + panel.width)) - x,
+          height: Math.max(...panels.map(panel => panel.y + panel.height)) - y
+        }
+        draggingDesktopWidgets.add(companion.id)
+      }
+      desktopDragOrigins.set(id,{bounds,pointer:screen.getCursorScreenPoint(),companion,group})
       draggingDesktopWidgets.add(id)
       return
     }
     const origin=desktopDragOrigins.get(id)
     if(!origin) return
-    const raw=draggedWidgetBounds(origin.bounds,origin.pointer,screen.getCursorScreenPoint())
-    const snapped=snapDesktopModuleBounds(id,raw)
-    applyingDesktopModuleBounds.add(id)
-    try { window.setBounds(snapped) } finally { applyingDesktopModuleBounds.delete(id) }
+    const anchorBounds = origin.group ?? origin.bounds
+    const raw=draggedWidgetBounds(anchorBounds,origin.pointer,screen.getCursorScreenPoint())
+    const snapped=snapDesktopModuleBounds(id,raw,undefined,origin.companion?.id)
+    const panels = [{ id, window, bounds: origin.bounds }, origin.companion].filter(panel => panel !== undefined)
+    for (const panel of panels) {
+      if (panel.window.isDestroyed()) continue
+      applyingDesktopModuleBounds.add(panel.id)
+      try {
+        panel.window.setBounds({
+          ...panel.bounds,
+          x: panel.bounds.x + snapped.x - anchorBounds.x,
+          y: panel.bounds.y + snapped.y - anchorBounds.y
+        })
+      } finally { applyingDesktopModuleBounds.delete(panel.id) }
+    }
     if(action==='end') {
-      desktopDragOrigins.delete(id); draggingDesktopWidgets.delete(id)
-      persistDesktopModuleBounds(id,window)
+      desktopDragOrigins.delete(id)
+      for (const panel of panels) draggingDesktopWidgets.delete(panel.id)
+      persistDesktopModuleBounds(id,window,origin.companion)
     }
   })
   ipcMain.handle('quickSearch:show', () => showQuickSearchWindow())
@@ -2100,7 +2233,12 @@ app.whenReady().then(async () => {
     if(health){
       Object.assign(health,healthWidgetSize)
       if(health.preferredBounds)Object.assign(health.preferredBounds,healthWidgetSize)
-      health.dock=findWidgetDock(health,data.desktopModules.filter(module=>module.visible && ['quick','todos'].includes(module.id)).map(module=>({id:module.id,bounds:{...module,height:module.collapsed?42:module.height}}))) ?? health.dock
+      const visiblePanels = data.desktopModules.filter(module => module.visible && hasCompactPanel(module))
+      const dockForCollapsedHeight = (height: number) => findWidgetDock(health, visiblePanels.map(module => ({
+        id: module.id, bounds: { ...module, height: module.collapsed ? height : module.height }
+      })))
+      // Older workspaces may still store the health panel next to the previous trigger height.
+      health.dock = dockForCollapsedHeight(compactPanelSize) ?? dockForCollapsedHeight(42) ?? health.dock
     }
     if(skipTestDesktop) data.settings.desktopCollected=false
     if (!data.desktopModules.some(module=>module.displayId!==undefined)) {

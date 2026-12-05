@@ -5,9 +5,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AppData } from '../../main/types'
 import { assistantTools, assistantDetailTools, type AssistantToolId } from '../../main/desktop-panels'
 import { useDesktopDrag } from '../useDesktopDrag'
-import { useWidgetHover } from '../useWidgetHover'
+import { compactWidgetHoverDelay, useWidgetHover } from '../useWidgetHover'
 import AssistantIcon from './AssistantIcon.vue'
-import WidgetAppIcon from './WidgetAppIcon.vue'
 import DesktopModule from './DesktopModule.vue'
 import SuiteWidget from './SuiteWidget.vue'
 import SettingsPanel from './SettingsPanel.vue'
@@ -23,19 +22,34 @@ const data = ref<AppData | null>(null)
 const active = ref<AssistantToolId>('todos')
 const error = ref('')
 const reminderId = ref('')
-const drag = useDesktopDrag()
+const drag = useDesktopDrag(true)
+const pinning = ref(false)
 const module = computed(() => data.value?.desktopModules.find(item => item.kind === 'todos'))
-const hover = useWidgetHover(() => Boolean(data.value?.settings.desktopHoverExpandEnabled) && !settingsOpen.value, () => Boolean(module.value?.collapsed), () => data.value?.settings.desktopHoverCollapseDelay || 360, () => drag.active)
+const hover = useWidgetHover(() => Boolean(data.value?.settings.desktopHoverExpandEnabled) && !settingsOpen.value, () => Boolean(module.value?.collapsed), () => compactWidgetHoverDelay, () => drag.active || pinning.value, compactWidgetHoverDelay)
 const collapsed = computed(() => Boolean(module.value?.collapsed) && !hover.expanded.value)
+const pinned = computed(() => module.value?.collapsed === false)
 const title = computed(() => [...assistantTools,...assistantDetailTools].find(tool => tool.id === active.value)!.title)
 let dispose: (() => void) | undefined
 let disposeNavigation: (() => void) | undefined
-async function update(patch: { visible?: boolean; collapsed?: boolean }) {
+async function update(patch: { visible?: boolean; collapsed?: boolean; keepHoverOpen?: boolean }) {
   try { await api.desktopModules.update('todos', patch) } catch (reason) { error.value = String(reason) }
 }
 async function toggleCollapsed() {
-  if (hover.expanded.value) { hover.cancel(); return }
-  await update({ collapsed: !module.value?.collapsed })
+  hover.dismiss()
+  settingsOpen.value = false
+  await update({ collapsed: true })
+}
+async function togglePinned(event: MouseEvent) {
+  if (drag.consumeClick(event) || pinning.value) return
+  pinning.value = true
+  try {
+    if (pinned.value) {
+      if (hover.keepOpen()) await update({ collapsed: true, keepHoverOpen: true })
+      else await toggleCollapsed()
+    } else await update({ collapsed: false })
+  } finally {
+    pinning.value = false
+  }
 }
 function keydown(event: KeyboardEvent) {
   if(event.defaultPrevented)return
@@ -70,11 +84,15 @@ onMounted(async () => {
 onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEventListener('keydown', keydown) })
 </script>
 <template>
-  <main class="assistant-panel" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
+  <main class="assistant-panel" :class="{ 'widget-compact': collapsed }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
     <header class="module-header assistant-header" @pointerdown="drag.start" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
-      <WidgetAppIcon :style-id="data?.appIcon"/><b>{{settingsOpen ? '助手设置' : '桌面搭子'}}</b>
-      <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
-      <button class="collapse-button" :title="collapsed ? '展开' : '收起'" :aria-label="collapsed ? '展开桌面搭子' : '收起桌面搭子'" :aria-expanded="!collapsed" @click="toggleCollapsed"><AssistantIcon :name="collapsed ? 'expand' : 'collapse'"/></button>
+      <button type="button" class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" :aria-label="pinned ? '解锁桌面搭子' : '锁定桌面搭子'" :title="pinned ? '点击解锁' : '点击锁定展开'" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!module || pinning" @click="togglePinned">
+        <AssistantIcon name="todo"/>
+      </button>
+      <template v-if="!collapsed">
+        <b>{{ settingsOpen ? '助手设置' : '桌面搭子' }}</b>
+        <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
+      </template>
     </header>
     <SettingsPanel v-if="settingsVisited" v-show="settingsOpen && !collapsed" :section="settingsSection" @section="settingsSection=$event" @return="settingsOpen=false"/>
       <AssistantOverview v-if="data" v-show="!settingsOpen && !collapsed" :data="data" :active="active" @select="selectTool($event)"/>
@@ -86,7 +104,7 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEvent
         <SuiteWidget v-if="active !== 'todos'" :key="active" :module-id="active" embedded/>
       </section>
       <p v-else v-show="!settingsOpen && !collapsed" class="panel-message">正在加载…</p>
-    <p v-if="error" role="alert" class="panel-message">{{ error }}</p>
+    <p v-if="error && !collapsed" role="alert" class="panel-message">{{ error }}</p>
   </main>
 </template>
 <style scoped>

@@ -74,10 +74,11 @@ h2 { font-size: clamp(24px, 2.2vw, 36px); }
 .sample-files { background: #2f4945; }
 .sample-collapsed { background: #48423a; }
 .sample-health { background: #324851; }
-.sample img { position: absolute; border-radius: 6px; box-shadow: 0 9px 19px #101a2055; }
-.sample-files img { width: 76%; top: 10%; transform: translateY(-22%); }
-.sample-collapsed img { width: 91%; }
-.sample-health img { width: 86%; }
+.sample-files img { position: absolute; width: 76%; top: -6%; border-radius: 6px; box-shadow: 0 9px 19px #101a2055; }
+.compact-pair { display: flex; align-items: center; }
+.compact-pair img { width: clamp(48px, 5vw, 72px); }
+.health-pair { display: grid; justify-items: center; gap: 6px; width: min(76%, 230px); }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 16px; }
 .card-heading { margin: 15px 0 7px; }
 h3 { font-size: 21px; }
 .card-heading span { font-size: 18px; color: var(--green); }

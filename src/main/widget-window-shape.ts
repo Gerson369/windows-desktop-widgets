@@ -15,11 +15,13 @@ export function roundedWidgetShape(width: number, height: number): Rectangle[] {
   return rows
 }
 
-export function bindRoundedWidgetShape(window: BrowserWindow): void {
+export function bindRoundedWidgetShape(window: BrowserWindow, rectangular?: (size: Rectangle) => boolean): void {
   if (process.platform !== 'win32') return
   const apply = () => {
     const [width, height] = window.getContentSize()
-    if (width > 0 && height > 0) window.setShape(roundedWidgetShape(width, height))
+    if (width <= 0 || height <= 0) return
+    const size = { x: 0, y: 0, width, height }
+    window.setShape(rectangular?.(size) ? [size] : roundedWidgetShape(width, height))
   }
   window.on('resize', apply)
   window.on('moved', apply)

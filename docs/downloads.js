@@ -2,12 +2,16 @@ const repository = 'Gerson369/windows-desktop-widgets'
 const releasesApi = `https://api.github.com/repos/${repository}/releases`
 
 async function refreshDownloadLinks() {
-  const response = await fetch(`${releasesApi}/latest`, { credentials: 'omit' })
+  const response = await fetch(`${releasesApi}/latest`, { credentials: 'omit', cache: 'no-store' })
   if (!response.ok) return
 
   const release = await response.json()
   const version = /^v(\d+\.\d+\.\d+)$/.exec(release?.tag_name)?.[1]
   if (!version || release.draft !== false || release.prerelease !== false || !Array.isArray(release.assets)) return
+
+  const versionLabels = document.querySelectorAll('[data-release-version]')
+  const siteVersion = /^v(\d+\.\d+\.\d+)$/.exec(versionLabels[0]?.textContent.trim())?.[1]
+  if (siteVersion && version.localeCompare(siteVersion, 'en', { numeric: true }) < 0) return
 
   const downloads = new Map()
   for (const edition of ['setup', 'portable']) {
@@ -22,7 +26,7 @@ async function refreshDownloadLinks() {
   for (const link of document.querySelectorAll('a[data-download]')) {
     if (downloads.has(link.dataset.download)) link.href = downloads.get(link.dataset.download)
   }
-  for (const label of document.querySelectorAll('[data-release-version]')) label.textContent = release.tag_name
+  for (const label of versionLabels) label.textContent = release.tag_name
 }
 
 async function refreshDownloadCount() {

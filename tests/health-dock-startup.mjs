@@ -9,6 +9,7 @@ import { connect, until, closeAll } from '../scripts/cdp-check-client.mjs'
 const require = createRequire(import.meta.url)
 const { loadTypeScript } = require('./load-typescript.cjs')
 const { defaultData } = loadTypeScript('src/main/types.ts')
+const { compactPanelSize, healthWidgetSize } = loadTypeScript('src/main/desktop-panels.ts')
 const directory = await fs.mkdtemp(path.resolve('.health-dock-startup-e2e-data-'))
 const port = 9537
 const env = { ...process.env, GERSON_E2E_DEBUG: '1', GERSON_E2E_DEBUG_PORT: String(port), GERSON_E2E_DATA_DIRECTORY: directory, GERSON_E2E_SKIP_DESKTOP: '1' }
@@ -18,9 +19,9 @@ await fs.writeFile(path.join(directory, 'capture-bounds'), '1')
 
 function fixture(dock) {
   const data = defaultData()
-  Object.assign(data.settings, { desktopWidgetVersion: 5, desktopHoverExpandEnabled: false, snapMode: 'none' })
+  Object.assign(data.settings, { desktopWidgetVersion: 6, desktopHoverExpandEnabled: false, snapMode: 'none' })
   Object.assign(data.desktopModules.find(module => module.id === 'quick'), { x: 450, y: 90, width: 300, height: 350, collapsed: true })
-  Object.assign(data.desktopModules.find(module => module.id === 'todos'), { x: 100, y: 90, width: 300, height: 350, collapsed: true })
+  Object.assign(data.desktopModules.find(module => module.id === 'todos'), { x: 150, y: 90, width: 300, height: 350, collapsed: true })
   data.desktopModules.push({ id: 'health', kind: 'health', title: '喝水与活动', visible: true, collapsed: false, x: 450, y: 132, width: 300, height: 80, ...(dock ? { dock } : {}) })
   return data
 }
@@ -41,7 +42,7 @@ async function verifyStartup(label) {
       } catch { return false }
     })
     const quick = await connect(pages.find(page => page.url.includes('desktopModule=quick')))
-    await until(() => quick('Boolean(document.querySelector(".collapse-button"))'))
+    await until(() => quick('Boolean(document.querySelector(".compact-widget-button"))'))
     const stored = await quick('window.toolbox.data.get()')
     assert.deepEqual(stored.desktopModules.find(module => module.id === 'health').dock, { parentId: 'quick', edge: 'bottom', offset: 0 })
     const bounds = async () => {
@@ -51,17 +52,19 @@ async function verifyStartup(label) {
     }
     await until(async () => { try { return (await bounds()).child.height === 80 } catch { return false } })
     for (const collapsed of [false, true, false]) {
-      await quick('document.querySelector(".collapse-button").click()')
+      await quick('document.querySelector(".widget-trigger").click()')
       await until(async () => {
         const { parent, child } = await bounds()
-        return parent.height === (collapsed ? 42 : 350) && child.x === parent.x && child.y === parent.y + parent.height && child.width === 300 && child.height === 80
+        return parent.width === (collapsed ? compactPanelSize : 300) && parent.height === (collapsed ? compactPanelSize : 350) &&
+          parent.x === 450 && child.x === 450 && child.y === parent.y + parent.height &&
+          child.width === healthWidgetSize.width && child.height === healthWidgetSize.height
       })
     }
     // Save a collapsed startup again to exercise the following launch without any drag.
-    await quick('document.querySelector(".collapse-button").click()')
+    await quick('document.querySelector(".widget-trigger").click()')
     await until(async () => {
       const { parent, child } = await bounds()
-      return parent.height === 42 && child.y === parent.y + parent.height
+      return parent.width === compactPanelSize && parent.height === compactPanelSize && child.y === parent.y + parent.height
     })
     console.log(label + ': startup dock, expand, collapse and repeated expansion passed')
   } finally {

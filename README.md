@@ -4,33 +4,34 @@
 
 桌面搭子是 Windows 桌面整理工具。应用、文件和图片可分类收纳，常用项目可以置顶，输入名字就能在收纳框里查找。不用时收起面板，把空间留给壁纸。需要时还可以记待办、写便签，或设置喝水和活动提醒。
 
-**Windows 10 / 11 x64 · v2.9.7 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.14 · MIT 开源**
 
-[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.7) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.14) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
-以下是 v2.8.8 使用公开演示资料实拍的窗口截图，点击可查看原图。收起布局由实际窗口截图拼合。
+以下为 v2.9.14 在独立环境中的实拍，使用公开演示文件和示例提醒状态。点击图片可查看原图。
 
 <table>
   <tr>
-    <td width="25%" valign="top" align="center"><strong>桌面收纳</strong><br /><a href="docs/images/v2.8.8/collection.png"><img src="docs/images/v2.8.8/collection.png" alt="桌面收纳" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>桌面搭子 · 待办</strong><br /><a href="docs/images/v2.8.8/assistant.png"><img src="docs/images/v2.8.8/assistant.png" alt="桌面搭子 · 待办" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>节日与倒数日</strong><br /><a href="docs/images/v2.8.8/countdown.png"><img src="docs/images/v2.8.8/countdown.png" alt="节日与倒数日" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>专注计时</strong><br /><a href="docs/images/v2.8.8/focus.png"><img src="docs/images/v2.8.8/focus.png" alt="专注计时" width="175" /></a></td>
+    <td width="25%" valign="top" align="center"><strong>桌面收纳</strong><br /><a href="docs/images/v2.9.14/collection.png"><img src="docs/images/v2.9.14/collection.png" alt="桌面收纳" width="175" /></a></td>
+    <td width="25%" valign="top" align="center"><strong>桌面搭子 · 待办</strong><br /><a href="docs/images/v2.9.14/assistant.png"><img src="docs/images/v2.9.14/assistant.png" alt="桌面搭子 · 待办" width="175" /></a></td>
+    <td width="25%" valign="top" align="center"><strong>节日与倒数日</strong><br /><a href="docs/images/v2.9.14/countdown.png"><img src="docs/images/v2.9.14/countdown.png" alt="节日与倒数日" width="175" /></a></td>
+    <td width="25%" valign="top" align="center"><strong>专注计时</strong><br /><a href="docs/images/v2.9.14/focus.png"><img src="docs/images/v2.9.14/focus.png" alt="专注计时" width="175" /></a></td>
   </tr>
   <tr>
-    <td width="25%" valign="top" align="center"><strong>收纳右键菜单</strong><br /><a href="docs/images/v2.8.8/collection-menu.png"><img src="docs/images/v2.8.8/collection-menu.png" alt="收纳右键菜单" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>外观设置</strong><br /><a href="docs/images/v2.8.8/appearance.png"><img src="docs/images/v2.8.8/appearance.png" alt="外观设置" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>桌面设置</strong><br /><a href="docs/images/v2.8.8/desktop-settings.png"><img src="docs/images/v2.8.8/desktop-settings.png" alt="桌面设置" width="175" /></a></td>
-    <td width="25%" valign="top" align="center"><strong>健康设置</strong><br /><a href="docs/images/v2.8.8/health-settings.png"><img src="docs/images/v2.8.8/health-settings.png" alt="健康设置" width="175" /></a></td>
+    <td valign="top" align="center"><strong>收纳右键菜单</strong><br /><a href="docs/images/v2.9.14/collection-menu.png"><img src="docs/images/v2.9.14/collection-menu.png" alt="收纳右键菜单" width="175" /></a></td>
+    <td valign="top" align="center"><strong>外观设置</strong><br /><a href="docs/images/v2.9.14/appearance.png"><img src="docs/images/v2.9.14/appearance.png" alt="外观设置" width="175" /></a></td>
+    <td valign="top" align="center"><strong>桌面设置</strong><br /><a href="docs/images/v2.9.14/desktop-settings.png"><img src="docs/images/v2.9.14/desktop-settings.png" alt="桌面设置" width="175" /></a></td>
+    <td valign="top" align="center"><strong>健康设置</strong><br /><a href="docs/images/v2.9.14/health-settings.png"><img src="docs/images/v2.9.14/health-settings.png" alt="健康设置" width="175" /></a></td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top" align="center"><strong>收起后的组件布局</strong><br /><a href="docs/images/v2.8.8/collapsed-widgets.png"><img src="docs/images/v2.8.8/collapsed-widgets.png" alt="收起后的组件布局" width="350" /></a></td>
-    <td width="50%" valign="top" align="center"><strong>喝水与活动</strong><br /><a href="docs/images/v2.8.8/health.png"><img src="docs/images/v2.8.8/health.png" alt="喝水与活动" width="350" /></a></td>
+    <td width="33%" valign="top" align="center"><strong>收起后的两个标签</strong><br /><a href="docs/images/v2.9.14/todos-compact.png"><img src="docs/images/v2.9.14/todos-compact.png" alt="桌面搭子标签" width="48" /></a><a href="docs/images/v2.9.14/quick-compact.png"><img src="docs/images/v2.9.14/quick-compact.png" alt="桌面收纳标签" width="48" /></a></td>
+    <td width="33%" valign="top" align="center"><strong>健康提醒 · 收起</strong><br /><a href="docs/images/v2.9.14/health-compact.png"><img src="docs/images/v2.9.14/health-compact.png" alt="只有脊柱、水瓶和水杯" width="216" /></a></td>
+    <td width="33%" valign="top" align="center"><strong>健康提醒 · 悬停</strong><br /><a href="docs/images/v2.9.14/health-expanded.png"><img src="docs/images/v2.9.14/health-expanded.png" alt="悬停查看活动进度和饮水量" width="216" /></a></td>
   </tr>
 </table>
 
@@ -38,6 +39,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.14 | 2026-12-05 | 悬停展开、吸附后一起拖动，健康提醒收起只留三个图标，更新时可选择安装版或免安装版。 |
 | v2.9.7 | 2026-12-04 | 日期增加年份和当天宜忌，透明度支持 0%–100%，折叠按钮统一放到最右。 |
 | v2.9.6 | 2026-12-02 | 新增桌面快捷方式开关和两款图标。重绘喝水与活动组件，修复水杯毫升数超出容量的问题。 |
 | v2.9.1 | 2026-11-29 | 天气固定两行四格，便签正文随行数伸缩，更新限流时可从公开发布页查询。 |
@@ -71,23 +73,25 @@
 
 1. **展开收纳框，置顶常用项目。** 打开软件后进入“全部”。右键常用应用选择“置顶”，以后直接在前面双击打开；文件也可拖入分类栏或列表添加引用。
 2. **把今天的安排放到桌面。** 在待办页添加事项；在日历页点击右上角“+”新增，或点击日期，在浮窗里选择“新建日程”；填写事项、时间并选色。点击月历彩色事项先看详情，再点击“编辑日程”修改；地点和备注均可选填。倒数日会显示近期节日，也能添加自己的重要日期。
-3. **按自己的节奏设置提醒。** 点击“桌面搭子”右上角的设置按钮，在“健康”里设置每日目标、结束时间与提醒方式。喝水后点水杯，活动后点脊柱图标；误点时在15秒内分别撤销。
+3. **按自己的节奏设置提醒。** 点击“桌面搭子”右上角的设置按钮，在“健康”里设置每日目标、结束时间与提醒方式。喝水后点水杯，活动后点脊柱图标；悬停查看具体读数，误点后可在 15 秒内撤销。
+
+鼠标移到收起的标签上即可展开，点击可锁定或解锁，解锁后移开自动收起。两个标签吸附在一起时，按住任一标签即可一起拖动。
 
 希望开机就能用，可在 **设置 → 桌面 → 组件** 开启“开机启动”。点击系统托盘中的“桌面搭子”图标可以重新显示面板。
 
 在同一页开启 **桌面快捷方式**，双击桌面上的「桌面搭子」即可启动当前版本。关闭开关可移除该快捷方式。
 
-右键任务栏通知区域的桌面搭子小图标，选择 **更换图标 → 收纳托 / 桌面小窗**。托盘和组件标题栏即时切换，下次启动会继续使用所选图标。
+右键任务栏通知区域的桌面搭子小图标，选择 **更换图标 → 收纳托 / 桌面小窗**。托盘图标即时切换，下次启动会继续使用所选图标。
 
-打开 **设置**，可以在底栏查看当前版本，也可以点击 **检查更新**。发现新版后，点击更新按钮，软件会下载与你当前版本类型对应的文件并校验完整性。安装版会打开安装向导，免安装版会原位替换并重新打开。
+打开 **设置**，可以在底栏查看当前版本，也可以点击 **检查更新**。从 v2.9.14 开始，发现新版后可选择「更新安装版」或「更新免安装版」。安装版会打开安装向导。免安装版更新同类型时会在原位置替换并重启，从安装版切换到免安装版时可另选保存位置。
 
 ## 下载与安装
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/windows-desktop-widgets-2.9.7-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.7/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/windows-desktop-widgets-2.9.14-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.14/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 

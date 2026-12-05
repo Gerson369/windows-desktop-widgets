@@ -313,18 +313,42 @@ test('all enabled legacy modules project to exactly two panels without changing 
 })
 
 
+test('compact triggers snap edge to edge and retain the same anchors after expansion', () => {
+  const { compactDesktopPanelBounds, dockParentBounds, desktopPanelsAreJoined } = loadTypeScript('src/main/desktop-panels.ts')
+  const { snapWidgetBounds } = loadTypeScript('src/main/widget-snap.ts')
+  const assistant = { x: 150, y: 90, width: 300, height: 350 }
+  const collection = { x: 450, y: 90, width: 300, height: 350 }
+  const assistantTrigger = compactDesktopPanelBounds(assistant, true)
+  const collectionTrigger = compactDesktopPanelBounds(collection, false)
+  assert.deepEqual(assistantTrigger, { x: 402, y: 90, width: 48, height: 48 })
+  assert.deepEqual(collectionTrigger, { x: 450, y: 90, width: 48, height: 48 })
+  assert.deepEqual(dockParentBounds(assistantTrigger, assistantTrigger, assistant), { ...assistant, height: 48 })
+  const moved = { ...assistantTrigger, x: 397, y: 94 }
+  const work = { x: 0, y: 0, width: 1920, height: 1080 }
+  const snapped = snapWidgetBounds(moved, work, [collectionTrigger], 10)
+  assert.deepEqual(snapped, assistantTrigger)
+  const restored = dockParentBounds({ ...snapped, height: assistant.height }, assistantTrigger, assistant)
+  assert.deepEqual(restored, assistant)
+  assert.equal(desktopPanelsAreJoined(restored, collection), true)
+  assert.equal(desktopPanelsAreJoined({ ...restored, x: restored.x - 4 }, collection), false)
+  assert.deepEqual(compactDesktopPanelBounds(restored, true), snapped)
+})
+
 test('compact panel migration enlarges the assistant once and preserves custom layout on subsequent starts',()=>{
   const {migrateDesktopCollection}=loadTypeScript('src/main/desktop-widgets.ts')
   const data=defaultData(),area={x:0,y:0,width:1920,height:1040}
   data.settings.desktopWidgetVersion=4
+  data.settings.desktopHoverExpandEnabled=false
   Object.assign(data.desktopModules[0],{x:1500,y:80,width:360,height:480})
   Object.assign(data.desktopModules[1],{x:1196,y:80,width:304,height:280,visible:false})
   data.desktopModules.push({id:'clock',kind:'clock',title:'Clock',visible:true,collapsed:false,x:20,y:20,width:316,height:320})
   migrateDesktopCollection(data,area)
-  assert.equal(data.settings.desktopWidgetVersion,5)
+  assert.equal(data.settings.desktopWidgetVersion,6)
+  assert.equal(data.settings.desktopHoverExpandEnabled,true)
   const assistant=data.desktopModules[1]
   assert.equal(assistant.width,360);assert.equal(assistant.height,480);assert.equal(assistant.x,1140);assert.equal(assistant.visible,true)
   Object.assign(assistant,{x:700,y:100,width:400,height:360})
+  data.settings.desktopHoverExpandEnabled=false
   const before=structuredClone(data)
   migrateDesktopCollection(data,area)
   assert.deepEqual(data,before)

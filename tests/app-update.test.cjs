@@ -7,7 +7,7 @@ const { join } = require('node:path')
 const { Readable } = require('node:stream')
 const { tmpdir } = require('node:os')
 const { loadTypeScript } = require('./load-typescript.cjs')
-const { checkForAppUpdate, createUpdateFetcher, downloadAppUpdate } = loadTypeScript('src/main/app-update.ts')
+const { checkForAppUpdate, checkForAppUpdates, createUpdateFetcher, downloadAppUpdate } = loadTypeScript('src/main/app-update.ts')
 
 const version = '2.10.0'
 const bytes = Buffer.from('download fixture')
@@ -31,6 +31,24 @@ test('stable check compares numeric versions and selects the current Windows edi
   for (const edition of ['setup', 'portable']) {
     const asset = await check('2.9.19', edition)
     assert.deepEqual(asset, { version, edition, name: name(edition), size: bytes.length, url: url(edition), sha256: digest })
+  }
+})
+
+test('one release query offers both independently validated editions', async () => {
+  for (const entries of [
+    [releaseEntry('setup'), releaseEntry('portable')],
+    [{ ...releaseEntry('setup'), digest: null }, releaseEntry('portable')]
+  ]) {
+    let requests = 0
+    const assets = await checkForAppUpdates('2.9.0', async (endpoint, options) => {
+      requests++
+      assert.equal(endpoint, 'https://api.github.com/repos/Gerson369/windows-desktop-widgets/releases/latest')
+      assert.equal(options.redirect, 'error')
+      return Response.json({ tag_name: 'v' + version, draft: false, prerelease: false, assets: entries })
+    })
+    assert.equal(requests, 1)
+    assert.deepEqual(assets, await Promise.all(entries.filter(entry => entry.digest).map(entry =>
+      check('2.9.0', entry.name.includes('portable') ? 'portable' : 'setup'))))
   }
 })
 
@@ -62,6 +80,24 @@ test('rate limited API can still check the public release and verify either exec
     assert.equal(await checkForAppUpdate(version, edition, fetcher), null)
     assert.deepEqual(await checkForAppUpdate('2.9.0', edition, fetcher), await check('2.9.0', edition))
   }
+})
+
+test('fallback reads one release and checksum manifest before checking each package size', async () => {
+  const page = 'https://github.com/Gerson369/windows-desktop-widgets/releases'
+  const requests = []
+  const assets = await checkForAppUpdates('2.9.0', async (address, init) => {
+    requests.push(address)
+    if (address.startsWith('https://api.github.com/')) return new Response(null, { status: 429 })
+    if (address === page + '/latest') return Response.redirect(page + '/tag/v' + version)
+    if (address.endsWith('/SHA256SUMS.txt')) return new Response(['setup', 'portable'].map(edition => digest + '  ' + name(edition)).join('\n'))
+    assert.equal(init.method, 'HEAD')
+    // An unavailable installer must not hide a valid portable update.
+    if (address === url('setup')) return new Response(null, { status: 404 })
+    assert.equal(address, url('portable'))
+    return new Response(null, { headers: { 'content-length': String(bytes.length) } })
+  })
+  assert.deepEqual(assets, [await check('2.9.0', 'portable')])
+  assert.deepEqual(requests.slice(1), [page + '/latest', page + '/download/v' + version + '/SHA256SUMS.txt', url('setup'), url('portable')])
 })
 
 test('blocked public release reports retry advice; mismatched tags or checksums never offer an installation', async () => {

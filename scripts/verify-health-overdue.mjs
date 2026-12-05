@@ -145,6 +145,12 @@ try{
   report.visuals.push({percent,...visual});await screenshot(healthPage,`overdue-${percent}.png`)
  }
  assert.equal(report.visuals.at(-1).level,1)
+ await protocol(healthPage,'Emulation.setDeviceMetricsOverride',{width:216,height:48,deviceScaleFactor:2,mobile:false})
+ await until(()=>health(`innerHeight===48 && getComputedStyle(document.querySelector('.health-flood')).display==='none' && Number(document.querySelector('.health-physics').dataset.waterParticles)>0`))
+ await screenshot(healthPage,'compact-full-cup.png')
+ await protocol(healthPage,'Emulation.setDeviceMetricsOverride',{width:300,height:80,deviceScaleFactor:2,mobile:false})
+ await until(()=>health(`innerHeight===80 && getComputedStyle(document.querySelector('.health-flood')).display!=='none'`))
+ check('compact mode keeps cup droplets but hides the full-width flood until expanded')
  const shakes=report.visuals.filter(item=>[101,105,109].includes(item.percent)).map(item=>item.wobble)
  assert.ok(shakes[0].distance<shakes[1].distance && shakes[1].distance<shakes[2].distance && shakes[0].duration>shakes[1].duration && shakes[1].duration>shakes[2].duration)
  check('the next attached bone shakes more strongly and faster before dropping; the flood has one continuous wave edge without a flat border')

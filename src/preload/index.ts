@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { AppUpdateResult } from '../shared/app-update'
+import type { AppUpdateResult, UpdateEdition } from '../shared/app-update'
 import type { AppData, AppSettings, BatchRenamePlan, DesktopIconArrangePlan, DesktopScanResult, DesktopZone, FileFilters, InboxItem, OrganizerPlan, RecentFile } from '../main/types'
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args).catch(error => {
@@ -14,7 +14,7 @@ const toolbox = {
   },
   appUpdate: {
     check: () => invoke<AppUpdateResult>('app-update:check'),
-    install: () => invoke<AppUpdateResult>('app-update:install'),
+    install: (edition: UpdateEdition) => invoke<AppUpdateResult>('app-update:install', edition),
     onProgress: (callback: (percent: number) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, percent: number) => callback(percent)
       ipcRenderer.on('app-update:progress', listener)
@@ -185,7 +185,7 @@ const toolbox = {
   desktopModules: {
     hover: (expanded: boolean) => invoke<void>('desktopModules:hover', expanded),
     drag: (action: 'start'|'move'|'end') => invoke<void>('desktopModules:drag',action),
-    update: (id: string, patch: { visible?: boolean; collapsed?: boolean; title?: string }) => invoke<import('../main/types').AppData>('desktopModules:update', id, patch),
+    update: (id: string, patch: { visible?: boolean; collapsed?: boolean; title?: string; keepHoverOpen?: boolean }) => invoke<import('../main/types').AppData>('desktopModules:update', id, patch),
     openMain: (section?: string) => invoke<void>('desktopModules:openMain', section)
   },
   notes: {

@@ -29,3 +29,85 @@
   scrollbar-width: thin;
   scrollbar-color: #c6d9cd55 transparent;
 }
+
+.widget-compact {
+  --compact-alpha: max(0, calc((var(--widget-alpha) - .1) / .9));
+  --compact-button-color: color-mix(in srgb, var(--widget-background, #232729) 80%, var(--widget-text, #f4f7f6));
+  /* Windows needs a painted pixel for mouse hit-testing on layered windows. */
+  --widget-surface: rgb(0 0 0 / .004);
+  --widget-outline: transparent;
+}
+
+:is(.assistant-panel, .desktop-collection).widget-compact > .module-header {
+  flex: 1;
+  justify-content: center;
+  padding: 0;
+}
+
+:is(.assistant-panel, .desktop-collection).widget-compact .compact-widget-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--widget-control-radius);
+  background: color-mix(in srgb, var(--compact-button-color) calc(var(--compact-alpha) * 100%), transparent);
+  color: var(--widget-accent);
+  cursor: pointer;
+}
+
+:is(.assistant-panel, .desktop-collection).widget-compact:hover {
+  --compact-button-color: color-mix(in srgb, var(--widget-background, #232729) 70%, var(--widget-text, #f4f7f6));
+}
+
+:is(.assistant-panel, .desktop-collection).widget-compact .compact-widget-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+:is(.assistant-panel, .desktop-collection) > .module-header {
+  position: relative;
+  flex-basis: 46px;
+}
+
+.desktop-collection:not(.widget-compact) > .module-header.collection-header {
+  padding-left: 38px;
+}
+
+.assistant-panel:not(.widget-compact) > .module-header.assistant-header {
+  padding-right: 38px;
+}
+
+:is(.assistant-panel, .desktop-collection) > .module-header > .widget-trigger[aria-pressed] {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  color: var(--widget-accent);
+  cursor: grab;
+}
+
+:is(.assistant-panel, .desktop-collection) > .module-header > .widget-trigger:active {
+  cursor: grabbing;
+}
+
+.desktop-collection > .module-header > .widget-trigger[aria-pressed] {
+  left: -1px;
+  border-radius: 0 8px 8px 0;
+}
+
+.assistant-panel > .module-header > .widget-trigger[aria-pressed] {
+  right: -1px;
+  border-radius: 8px 0 0 8px;
+}
+
+:is(.assistant-panel, .desktop-collection) > .module-header > .widget-trigger svg {
+  width: 22px;
+  height: 22px;
+}
+
+:is(.assistant-panel, .desktop-collection) .module-header > .widget-trigger[aria-pressed=true] {
+  color: var(--widget-accent);
+  background: color-mix(in srgb, #a4dbb628 calc(var(--widget-decoration) * 100%), transparent);
+}

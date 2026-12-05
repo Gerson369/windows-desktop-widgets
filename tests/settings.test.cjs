@@ -77,7 +77,7 @@ test('health dock follows any supported edge and detaches once it is dragged awa
 test('startup health normalization keeps saved docks for collapsed or hidden parents and prefers a detected dock',()=>{
  const fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm')
  const source=fs.readFileSync('src/main/index.ts','utf8'),ast=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true)
- const {healthWidgetSize}=loadTypeScript('src/main/desktop-panels.ts')
+ const {healthWidgetSize,hasCompactPanel,compactPanelSize}=loadTypeScript('src/main/desktop-panels.ts')
  const startup=ast.statements.find(node=>ts.isExpressionStatement(node) && node.expression.getText(ast).startsWith('app.whenReady().then('))
  assert.ok(startup)
  let healthDeclaration,normalization
@@ -89,7 +89,7 @@ test('startup health normalization keeps saved docks for collapsed or hidden par
  visit(startup)
  assert.ok(healthDeclaration && normalization)
  const compiled=ts.transpileModule(`module.exports=data=>{${healthDeclaration.getText(ast)};${normalization.getText(ast)}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
- const context={module:{exports:null},healthWidgetSize,...loadTypeScript('src/main/widget-docking.ts')}
+ const context={module:{exports:null},healthWidgetSize,hasCompactPanel,compactPanelSize,...loadTypeScript('src/main/widget-docking.ts')}
  vm.runInNewContext(compiled,context)
  const savedDock={parentId:'todos',edge:'bottom',offset:0}
  const parent={id:'todos',kind:'todos',visible:true,collapsed:true,x:100,y:100,width:300,height:400}
@@ -97,13 +97,13 @@ test('startup health normalization keeps saved docks for collapsed or hidden par
   const health={id:'health',kind:'health',x:100,y:142,width:450,height,preferredBounds:{x:100,y:142,width:450,height},dock:{...savedDock}}
   context.module.exports({desktopModules:[{...parent,visible},health]})
   assert.deepEqual(health.dock,savedDock)
-  assert.equal(health.width,300);assert.equal(health.height,80)
-  assert.deepEqual(health.preferredBounds,{x:100,y:142,width:300,height:80})
+  assert.deepEqual({width:health.width,height:health.height},healthWidgetSize)
+  assert.deepEqual(health.preferredBounds,{x:100,y:142,...healthWidgetSize})
  }
  const health={id:'health',kind:'health',x:100,y:500,width:450,height:128,dock:{parentId:'quick',edge:'right',offset:0}}
  context.module.exports({desktopModules:[{...parent,collapsed:false},health]})
  assert.deepEqual(health.dock,savedDock)
- assert.equal(health.width,300);assert.equal(health.height,80)
+ assert.deepEqual({width:health.width,height:health.height},healthWidgetSize)
  for(const parentId of ['quick','todos'])for(const collapsed of [false,true])for(const previousDock of [undefined,{parentId:parentId==='quick'?'todos':'quick',edge:'right',offset:0}]){
   const target={...parent,id:parentId,kind:parentId,collapsed}
   const health={id:'health',kind:'health',x:124,y:target.y+(collapsed?42:target.height),width:450,height:128,...(previousDock?{dock:{...previousDock}}:{})}
@@ -156,7 +156,7 @@ test('docked fitting preserves normal and collapsed layouts and minimum window s
 test('window callbacks snap every resized edge, honor disabled snapping and preserve dock fitting',()=>{
  const fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm'),{EventEmitter}=require('node:events')
  const source=fs.readFileSync('src/main/index.ts','utf8'),ast=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true)
- const declarations=['snapDesktopModuleBounds','bindDesktopWidgetMovement'].map(name=>{
+ const declarations=['healthWindowHeight','snapDesktopModuleBounds','bindDesktopWidgetMovement'].map(name=>{
   const statement=ast.statements.find(node=>ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name) && declaration.name.text===name))
   assert.ok(statement,`${name} exists`)
   return statement.getText(ast)
@@ -166,11 +166,11 @@ test('window callbacks snap every resized edge, honor disabled snapping and pres
   const applied=[],window=new EventEmitter()
   let bounds=raw,prevented=0,persisted=0
   Object.assign(window,{isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>bounds,getMinimumSize:()=>minimum,setBounds:next=>{bounds=next;applied.push(next)}})
-  const context={module:{exports:null},healthWidgetSize:loadTypeScript('src/main/desktop-panels.ts').healthWidgetSize,...loadTypeScript('src/main/widget-snap.ts'),...loadTypeScript('src/main/widget-docking.ts'),
+  const context={module:{exports:null},...loadTypeScript('src/main/desktop-panels.ts'),...loadTypeScript('src/main/widget-snap.ts'),...loadTypeScript('src/main/widget-docking.ts'),
    screen:{getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1366,height:728}})},
    store:{data:{settings:{snapMode,desktopSnapDistance:10},desktopModules:docked?[{id:'health',kind:'health',visible:true,x:0,y:0,width:300,height:80,dock:{parentId:'todos',edge:'right',offset:0}}]:[]}},
    desktopModuleWindows:new Map([[id,window],...neighbors.map((neighbor,index)=>[`neighbor-${index}`,{isDestroyed:()=>Boolean(neighbor.destroyed),isVisible:()=>neighbor.visible!==false,getBounds:()=>neighbor.bounds}])]),desktopZoneWindows:new Map(),resizingDesktopWidgets:new Set(),draggingDesktopWidgets:new Set(),desktopDragOrigins:new Map(),
-   followDockedHealth:()=>{},isDesktopWidgetInteracting:()=>false}
+   followDockedHealth:()=>{},isDesktopWidgetInteracting:()=>false,hoverExpandedModules:new Set()}
   vm.runInNewContext(compiled,context)
   context.module.exports(id,window,new Set(),()=>{persisted++})
   return {raw,window,applied,event:{preventDefault:()=>{prevented++}},counts:()=>({prevented,persisted})}
@@ -178,18 +178,18 @@ test('window callbacks snap every resized edge, honor disabled snapping and pres
  const resize=windowCase(true)
  resize.window.emit('will-resize',resize.event,resize.raw,{edge:'right'})
  assert.deepEqual(resize.counts(),{prevented:1,persisted:0})
- assert.deepEqual(resize.applied,[{...resize.raw,width:1066}])
+ assert.deepEqual(resize.applied,[{...resize.raw,width:1150}])
  const moved=windowCase(true)
  moved.window.emit('will-move');moved.window.emit('moved')
- assert.deepEqual(moved.applied,[{...moved.raw,width:1066}])
+ assert.deepEqual(moved.applied,[{...moved.raw,width:1150}])
  assert.deepEqual(moved.counts(),{prevented:0,persisted:1})
  const ordinary=windowCase(false)
  ordinary.window.emit('will-resize',ordinary.event,ordinary.raw,{edge:'right'})
  assert.deepEqual(ordinary.applied,[])
  assert.deepEqual(ordinary.counts(),{prevented:0,persisted:0})
- const health=windowCase(false,{id:'health',raw:{x:400,y:300,width:700,height:296},minimum:[300,80]})
+ const health=windowCase(false,{id:'health',raw:{x:400,y:300,width:700,height:296},minimum:[216,48]})
  health.window.emit('resize')
- assert.deepEqual(health.applied.map(bounds=>({...bounds})),[{x:400,y:300,width:300,height:80}])
+ assert.deepEqual(health.applied.map(bounds=>({...bounds})),[{x:400,y:300,width:216,height:80}])
  for(const [edge,raw,neighbor,expected] of resizeSnapCases){
   const resize=windowCase(false,{raw,neighbors:[{bounds:neighbor}],snapMode:'edge'})
   resize.window.emit('will-resize',resize.event,raw,{edge})

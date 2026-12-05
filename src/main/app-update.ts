@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { UpdateEdition } from '../shared/app-update'
 
 const repository = 'Gerson369/windows-desktop-widgets'
 const latestRelease = `https://api.github.com/repos/${repository}/releases/latest`
@@ -11,8 +12,10 @@ const releasesPage = `https://github.com/${repository}/releases`
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const assetHosts = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com'])
 const maxPackageSize = 512 * 1024 * 1024
+const editions = ['setup', 'portable'] as const
+const missingPackage = '新版尚未提供对应的更新包或 SHA-256 校验值，请稍后重试。'
 
-export type UpdateEdition = 'setup' | 'portable'
+export type { UpdateEdition } from '../shared/app-update'
 export type UpdateFetch = (url: string, init: RequestInit) => Promise<Response>
 export interface UpdateAsset {
   version: string
@@ -82,7 +85,7 @@ function packageUrl(version: string, name: string): string {
 }
 
 function validAsset(asset: UpdateAsset): boolean {
-  return stableVersion.test(asset.version) && ['setup', 'portable'].includes(asset.edition)
+  return stableVersion.test(asset.version) && editions.includes(asset.edition)
     && asset.name === packageName(asset.version, asset.edition) && asset.url === packageUrl(asset.version, asset.name)
     && /^[0-9a-f]{64}$/.test(asset.sha256) && Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= maxPackageSize
 }
@@ -115,7 +118,24 @@ async function fetchResponse(fetcher: UpdateFetch, url: string, init: RequestIni
   }
 }
 
+function assetFromRelease(version: string, edition: UpdateEdition, entries: unknown[]): UpdateAsset | undefined {
+  const name = packageName(version, edition)
+  const entry = entries.find(item => record(item) && item.name === name)
+  if (!record(entry) || entry.state !== 'uploaded' || typeof entry.browser_download_url !== 'string' ||
+      typeof entry.size !== 'number' || typeof entry.digest !== 'string' || !entry.digest.startsWith('sha256:')) return
+  const asset = { version, edition, name, size: entry.size, url: entry.browser_download_url, sha256: entry.digest.slice(7) }
+  return validAsset(asset) ? asset : undefined
+}
+
 export async function checkForAppUpdate(currentVersion: string, edition: UpdateEdition, fetcher: UpdateFetch): Promise<UpdateAsset | null> {
+  const assets = await checkForAppUpdates(currentVersion, fetcher)
+  if (!assets.length) return null
+  const asset = assets.find(item => item.edition === edition)
+  if (!asset) throw new Error(missingPackage)
+  return asset
+}
+
+export async function checkForAppUpdates(currentVersion: string, fetcher: UpdateFetch): Promise<UpdateAsset[]> {
   const signal = AbortSignal.timeout(20_000)
   const response = await fetchResponse(fetcher, latestRelease, {
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
@@ -125,7 +145,7 @@ export async function checkForAppUpdate(currentVersion: string, edition: UpdateE
     await response.body?.cancel()
     if (response.status === 403 || response.status === 429) {
       // Published releases and their checksums are also available on the project's public download page.
-      return checkPublishedPage(currentVersion, edition, fetcher, signal, response)
+      return checkPublishedPage(currentVersion, fetcher, signal, response)
     }
     throw httpFailure(response)
   }
@@ -136,19 +156,14 @@ export async function checkForAppUpdate(currentVersion: string, edition: UpdateE
   if (!record(release) || release.draft !== false || release.prerelease !== false ||
       typeof release.tag_name !== 'string' || !release.tag_name.startsWith('v')) throw new Error('未取得有效的正式发布版本。')
   const version = release.tag_name.slice(1)
-  if (!isNewer(version, currentVersion)) return null
-  const name = packageName(version, edition)
-  const entry = Array.isArray(release.assets) && release.assets.find(item => record(item) && item.name === name)
-  if (!record(entry) || entry.state !== 'uploaded' || typeof entry.browser_download_url !== 'string' ||
-      typeof entry.size !== 'number' || typeof entry.digest !== 'string' || !entry.digest.startsWith('sha256:')) {
-    throw new Error('新版尚未提供对应的更新包或 SHA-256 校验值，请稍后重试。')
-  }
-  const asset = { version, edition, name, size: entry.size, url: entry.browser_download_url, sha256: entry.digest.slice(7) }
-  if (!validAsset(asset)) throw new Error('更新包信息无效，请稍后重试。')
-  return asset
+  if (!isNewer(version, currentVersion)) return []
+  const entries = Array.isArray(release.assets) ? release.assets : []
+  const assets = editions.map(edition => assetFromRelease(version, edition, entries)).filter(asset => asset !== undefined)
+  if (!assets.length) throw new Error(missingPackage)
+  return assets
 }
 
-async function checkPublishedPage(currentVersion: string, edition: UpdateEdition, fetcher: UpdateFetch, signal: AbortSignal, apiResponse: Response): Promise<UpdateAsset | null> {
+async function checkPublishedPage(currentVersion: string, fetcher: UpdateFetch, signal: AbortSignal, apiResponse: Response): Promise<UpdateAsset[]> {
   const page = await fetchResponse(fetcher, releasesPage + '/latest', { method: 'HEAD', redirect: 'manual', credentials: 'omit', signal })
   await page.body?.cancel()
   const location = page.headers.get('location')
@@ -157,10 +172,15 @@ async function checkPublishedPage(currentVersion: string, edition: UpdateEdition
   const prefix = releasesPage + '/tag/v'
   if (!tagLink.startsWith(prefix)) throw new Error('GitHub 返回了无效的正式版本地址。')
   const version = tagLink.slice(prefix.length)
-  if (!isNewer(version, currentVersion)) return null
+  if (!isNewer(version, currentVersion)) return []
+  const manifest = await releaseChecksums(version, fetcher, signal)
+  const results = await Promise.allSettled(editions.map(edition => assetFromChecksums(version, edition, manifest, fetcher, signal)))
+  const assets = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+  if (!assets.length) throw results.find(result => result.status === 'rejected')!.reason
+  return assets
+}
 
-  const name = packageName(version, edition)
-  const url = packageUrl(version, name)
+async function releaseChecksums(version: string, fetcher: UpdateFetch, signal: AbortSignal): Promise<string[]> {
   const sums = await openReleaseFile(packageUrl(version, 'SHA256SUMS.txt'), fetcher, signal)
   if (!sums.body) throw new Error('未取得新版校验清单，请稍后重试。')
   // The project publishes this small checksum manifest alongside its two executables.
@@ -179,7 +199,13 @@ async function checkPublishedPage(currentVersion: string, edition: UpdateEdition
     await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
-  const entries = Buffer.concat(chunks).toString('utf8').split(/\r?\n/).map(line => /^([\da-f]{64}) [ *](.+)$/i.exec(line)).filter(match => match?.[2] === name)
+  return Buffer.concat(chunks).toString('utf8').split(/\r?\n/)
+}
+
+async function assetFromChecksums(version: string, edition: UpdateEdition, manifest: string[], fetcher: UpdateFetch, signal: AbortSignal): Promise<UpdateAsset> {
+  const name = packageName(version, edition)
+  const url = packageUrl(version, name)
+  const entries = manifest.map(line => /^([\da-f]{64}) [ *](.+)$/i.exec(line)).filter(match => match?.[2] === name)
   if (entries.length !== 1) throw new Error('新版校验清单缺少唯一匹配的下载文件。')
   const metadata = await openReleaseFile(url, fetcher, signal, 'HEAD')
   const asset = { version, edition, name, url, size: Number(metadata.headers.get('content-length')), sha256: entries[0]![1].toLowerCase() }

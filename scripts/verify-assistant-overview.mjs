@@ -37,9 +37,10 @@ async function verifyLayout(targets, main, page, assistant, previewCity) {
   await until(() => evaluate(`innerWidth===${width}`))
  }
  const findHeader = `(()=>{
-  const header=document.querySelector('.module-header'), button=header.querySelector('.collapse-button'), box=button.getBoundingClientRect()
+  const header=document.querySelector('.module-header'), button=header.lastElementChild, box=button.getBoundingClientRect()
   const pixels=value=>Math.round(value*100)/100
-  return {rightGap:pixels(header.getBoundingClientRect().right-box.right),top:pixels(box.top),width:pixels(box.width),height:pixels(box.height),last:button===header.lastElementChild,expanded:button.getAttribute('aria-expanded')}
+  const trigger=header.querySelector('.widget-trigger').getBoundingClientRect()
+  return {rightGap:pixels(header.getBoundingClientRect().right-box.right),top:pixels(box.top),width:pixels(box.width),height:pixels(box.height),triggerCenter:pixels(trigger.top+trigger.height/2),center:pixels(box.top+box.height/2),hasArrow:Boolean(header.querySelector('.collapse-button'))}
  })()`
  const selectAppearance = async () => {
   await assistant(`document.querySelector('[aria-label="设置"]').click()`)
@@ -48,11 +49,14 @@ async function verifyLayout(targets, main, page, assistant, previewCity) {
   await until(() => assistant(`document.querySelector('.settings-panel').classList.contains('is-appearance') && Boolean(document.querySelector('#widget-transparency'))`))
  }
  const collapseAndExpand = async evaluate => {
-  const collapse = `document.querySelector('.module-header .collapse-button')`
-  for(const expanded of ['false','true']){
-   await evaluate(`${collapse}.click()`)
-   await until(() => evaluate(`${collapse}.getAttribute('aria-expanded')==='${expanded}'`))
+  const controls = {
+   expanded: "document.querySelector('.module-header .widget-trigger[aria-expanded=true]')",
+   compact: "document.querySelector('.module-header .compact-widget-button')"
   }
+  await evaluate(`${controls.expanded}.click()`)
+  await until(() => evaluate(`${controls.compact}?.getAttribute('aria-expanded') === 'false'`))
+  await evaluate(`${controls.compact}.click()`)
+  await until(() => evaluate(`${controls.expanded}?.getAttribute('aria-expanded') === 'true'`))
  }
  const panelPaint = (evaluate, selector) => evaluate(`(()=>{
   const style=getComputedStyle(document.querySelector(${JSON.stringify(selector)}))
@@ -66,8 +70,14 @@ async function verifyLayout(targets, main, page, assistant, previewCity) {
   await resize(assistant,'todos',width)
   await resize(collectionWindow,'quick',width)
   const assistantHeader=await assistant(findHeader), collectionHeader=await collectionWindow(findHeader)
-  assert.deepEqual(assistantHeader, collectionHeader)
-  assert.deepEqual([assistantHeader.rightGap,assistantHeader.width,assistantHeader.height,assistantHeader.last,assistantHeader.expanded],[12,28,28,true,'true'])
+  assert.equal(assistantHeader.top, collectionHeader.top)
+  for (const header of [assistantHeader, collectionHeader]) {
+    assert.deepEqual([header.width,header.height,header.hasArrow],[28,28,false])
+    assert.equal(header.center,header.triggerCenter)
+    assert.ok(Math.abs(header.center-24)<1)
+  }
+  assert.equal(assistantHeader.rightGap,38)
+  assert.equal(collectionHeader.rightGap,12)
   await until(() => assistant(`document.querySelectorAll('.almanac-summary-item').length===2 && Boolean(document.querySelector('.weather-details'))`))
   const overview = await assistant(`(()=>{
    const panel=document.querySelector('.assistant-overview'), weather=panel.querySelector('.overview-weather'), clock=panel.querySelector('.overview-clock'), almanac=panel.querySelector('.almanac-summary')
@@ -102,7 +112,7 @@ async function verifyLayout(targets, main, page, assistant, previewCity) {
   assert.deepEqual(await assistant(findHeader),assistantHeader)
   await collapseAndExpand(assistant)
   await collapseAndExpand(collectionWindow)
-  await until(() => assistant(`Boolean(document.querySelector('#widget-transparency')?.offsetWidth)`))
+  await selectAppearance()
   const updateSlider=async value=>assistant(`(()=>{const slider=document.querySelector('#widget-transparency');slider.value=${value};slider.dispatchEvent(new Event('input',{bubbles:true}));return [slider.min,slider.max,slider.value]})()`)
   const saveSlider=async opacity=>{
    await assistant(`document.querySelector('#widget-transparency').dispatchEvent(new Event('change',{bubbles:true}))`)

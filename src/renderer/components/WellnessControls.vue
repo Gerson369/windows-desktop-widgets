@@ -11,7 +11,7 @@ import { healthEffects, spineSegments, waterOverflowEffects } from '../health-ef
 import { hydrationPlanCanRecord, type HydrationRecording } from '../../main/hydration-plan'
 
 const cupSvg = ref<SVGSVGElement | null>(null), spineSvg = ref<SVGSVGElement | null>(null), physicsActive = ref(false), fallingBones = ref<number[]>([])
-const props = defineProps<{ data: AppData }>()
+const props = defineProps<{ data: AppData; revealDetails?: () => Promise<void> }>()
 const api = toolbox
 const snapshot = ref<WellnessSnapshot>({ state: {}, paused: false, now: Date.now() })
 const now = ref(Date.now())
@@ -128,6 +128,7 @@ async function complete(kind: ReminderKind) {
 }
 async function openGoalEditor() {
   if (pending.value) return
+  await props.revealDetails?.()
   goalMl.value = String(props.data.settings.hydrationPlan.goalMl)
   goalError.value = ''; error.value = ''
   await nextTick()
@@ -175,7 +176,11 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
       :near-due="enabled('sedentary') && !spine.snoozed && spine.percent >= 95 && spine.percent < 100"
       :clock-start="snapshot.state.sedentary?.startedAt" :recovery-id="recoveryId" @enabled="physicsActive=$event" @pieces="fallingBones=$event"/>
     <div class="health-control activity-control">
-    <button class="health-icon spine-icon" :style="{'--overdue-color':spineEffects.color}" :class="{ disabled: !enabled('sedentary'), overdue: spine.overdue }" :disabled="pending" :title="`点击完成活动；${label('sedentary')}。右键设置`" aria-label="完成活动" aria-haspopup="menu" @click="complete('sedentary')" @keydown.shift.f10.prevent="context('sedentary')" @contextmenu.prevent="context('sedentary')">
+    <button class="health-icon spine-icon" :style="{'--overdue-color':spineEffects.color}" :class="{ disabled: !enabled('sedentary'), overdue: spine.overdue }" :disabled="pending" :title="`点击完成活动；${label('sedentary')}。右键设置`" :aria-label="`完成活动；${label('sedentary')}`" aria-haspopup="menu" @click="complete('sedentary')" @keydown.shift.f10.prevent="context('sedentary')" @contextmenu.prevent="context('sedentary')">
+      <svg class="activity-ring" viewBox="0 0 40 40" aria-hidden="true">
+        <circle class="activity-track" cx="20" cy="20" r="18"/>
+        <circle v-if="enabled('sedentary')" cx="20" cy="20" r="18" pathLength="1" stroke-dasharray="1" :stroke-dashoffset="1 - Math.min(1, spine.progress)" transform="rotate(-90 20 20)"/>
+      </svg>
       <svg ref="spineSvg" class="spine-visual" viewBox="0 0 30 54" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
         <g v-for="(bone, i) in vertebrae" :key="i"
            :transform="`translate(${bone.x} ${bone.y})`">
@@ -197,12 +202,12 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
           </g>
         </g>
       </svg>
-      <span class="health-copy"><span>活动</span><small :class="{'undo-placeholder':canUndo('sedentary')}">{{ enabled('sedentary') ? `${spine.percent}%` : '—' }}</small></span><i v-if="spine.overdue" aria-hidden="true"/>
+      <span class="health-copy"><span>活动</span><small>{{ enabled('sedentary') ? `${spine.percent}%` : '未开启' }}</small></span>
     </button>
     <HealthUndoButton v-if="canUndo('sedentary')" class="activity-undo" :pending="pending" :progress="undoProgress('sedentary')" :failed="undoFailed === 'sedentary'" :completed="recentlyDone('sedentary')" aria-label="撤销最近一次活动" @undo="undoCompletion('sedentary')"/>
     </div>
     <div class="health-control hydration-control">
-    <button v-if="plan" ref="goalTrigger" type="button" class="daily-reservoir" aria-label="设置今日总喝水量" aria-haspopup="dialog" :disabled="pending" :title="`每日目标 ${plan.goalMl}ml，剩余 ${Math.max(0,plan.goalMl-plan.consumedMl)}ml；右键设置今日总喝水量`" @click="openGoalEditor" @contextmenu.prevent="openGoalEditor" @keydown.shift.f10.prevent="openGoalEditor">
+    <button v-if="plan" ref="goalTrigger" type="button" class="daily-reservoir" aria-label="设置今日总喝水量" aria-haspopup="dialog" :disabled="pending" :title="`每日目标 ${plan.goalMl} ml，已喝 ${plan.consumedMl} ml，剩余 ${remainingMl} ml`" @click="openGoalEditor" @contextmenu.prevent="openGoalEditor" @keydown.shift.f10.prevent="openGoalEditor">
       <svg viewBox="0 0 28 54" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
         <defs>
           <path id="daily-bottle-body" d="M9.9 9.3v4.8c0 1.9-1.55 3.5-3.1 5.5C5.1 21.7 4.4 23.7 4.4 26v22.7Q4.4 52 7.5 52h13q3.1 0 3.1-3.3V26c0-2.4-.7-4.4-2.4-6.4-1.6-2-3.1-3.6-3.1-5.5V9.3Z"/>
@@ -222,10 +227,10 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
           <path d="M6.6 26.2v17.6" stroke="#d6eff2" stroke-opacity=".37" stroke-width=".8"/>
         </g>
       </svg>
-      <span class="health-copy daily-copy"><strong>{{ plan.goalMl/1000 }}<em>L</em></strong><small>已喝 <b>{{ plan.consumedMl }}</b><em>ml</em></small><small>剩余 <b>{{ remainingMl }}</b><em>ml</em></small></span>
+      <span class="health-copy daily-copy"><small>已喝 <b>{{ plan.consumedMl }}</b><em>ml</em></small><small>剩余 <b>{{ remainingMl }}</b><em>ml</em></small></span>
     </button>
     <div class="health-control water-control">
-    <button class="health-icon water-icon" :style="{'--overdue-color':'#b3e4ed','--water-fill':'#78cbdc'}" :class="{ overdue: water.overdue }" :disabled="pending" :title="`${cupActionLabel}，水杯容量 ${cupCapacity} ml。${label('hydration')}。右键设置`" :aria-label="`${cupActionLabel}。${label('hydration')}。右键设置`" aria-haspopup="menu" @click="complete('hydration')" @keydown.shift.f10.prevent="context('hydration')" @contextmenu.prevent="context('hydration')">
+    <button class="health-icon water-icon" :class="{ 'cup-ready': cupIsFull }" :disabled="pending" :title="`${cupActionLabel}，水杯容量 ${cupCapacity} ml。${label('hydration')}。右键设置`" :aria-label="`${cupActionLabel}。${label('hydration')}。右键设置`" aria-haspopup="menu" @click="complete('hydration')" @keydown.shift.f10.prevent="context('hydration')" @contextmenu.prevent="context('hydration')">
       <svg ref="cupSvg" class="water-cup" viewBox="0 0 32 54" preserveAspectRatio="xMidYMax meet" role="img" :aria-label="`当前杯水量 ${currentCupMl}ml，${label('hydration')}`">
         <defs>
           <linearGradient id="health-glass-water"><stop stop-color="#70b4bf"/><stop offset=".74" stop-color="#78bcc7"/><stop offset="1" stop-color="#65a4b2"/></linearGradient>
@@ -250,7 +255,7 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
         </g>
         <g v-if="cupOverflowing" class="overflow"><path d="M2.4 12Q-.3 16 .9 21m22.6-9q4.1 4.3 3.2 9" fill="none" stroke="#78cbdc" stroke-linecap="round" :stroke-width=".8+waterEffects.spill*1.2" :opacity=".4+waterEffects.spill*.4"/></g>
       </svg>
-      <span class="health-copy"><span>喝水</span><small>{{ currentCupMl }}<em>ml</em></small></span><i v-if="cupOverflowing" aria-hidden="true"/>
+      <span class="health-copy"><span>喝水</span><small>{{ currentCupMl }}<em>ml</em></small></span>
     </button>
     <HealthUndoButton v-if="canUndo('hydration')" class="water-undo" :pending="pending" :progress="undoProgress('hydration')" :failed="undoFailed === 'hydration'" :completed="recentlyDone('hydration')" aria-label="撤销最近一次喝水" @undo="undoCompletion('hydration')"/>
     </div>
@@ -296,22 +301,35 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
 
 
 .health-error{position:absolute;bottom:100%;left:8px;right:8px;padding:7px;background:#25342c;color:#ffd0c7;font-size:11px}
-.health-control,.daily-reservoir,.health-control>.health-icon,.health-copy{display:grid;grid-row:1/-1;grid-template-rows:subgrid;row-gap:0}
-.health-control,.daily-reservoir{min-width:0;grid-template-columns:30px max-content;justify-content:center;column-gap:var(--icon-gap)}
-.health-control>.health-icon{grid-column:1/-1;grid-template-columns:subgrid}
-.activity-undo,.water-undo{grid-column:2;align-self:center}
-.activity-undo{grid-row:3;justify-self:start}.water-undo{grid-row:2;justify-self:end}
-.undo-placeholder{visibility:hidden}
+.health-control { position:relative; min-width:0; }
+.activity-control { grid-column:1; }
+.daily-reservoir { grid-column:2; }
+.water-control { grid-column:3; }
+.health-control>.health-icon { width:100%; height:100%; }
+.wellness-controls .activity-undo,.wellness-controls .water-undo { position:absolute; right:0; top:0; }
 .hydration-control{display:contents}
-.daily-reservoir{grid-template-columns:28px max-content;border:0;border-radius:5px;background:transparent;color:#b3e4ed;padding:0;font-size:11px}
-.health-icon>svg,.daily-reservoir>svg{grid-column:1;grid-row:1/-1;align-self:end}
-.daily-reservoir svg{height:54px;width:28px;flex:none}
-.health-copy{grid-column:2;align-items:baseline;justify-items:start;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
-.daily-copy strong{font-size:17px;line-height:21px;font-weight:650;color:#d6f1f5}
+.health-icon,.daily-reservoir {
+  display:grid; grid-template-rows:40px 32px; justify-items:center; align-items:center;
+  min-width:0; position:relative; padding:0; border:0; border-radius:5px;
+  background:transparent; color:inherit; cursor:pointer; font:inherit;
+}
+.daily-reservoir { color:#b3e4ed; }
+.health-icon>svg,.daily-reservoir>svg {
+  grid-area:1/1; height:36px; width:24px; overflow:visible;
+  filter:drop-shadow(0 1px 2px #0e1718a0); transition:filter 140ms ease-out;
+}
+.health-icon>.activity-ring { width:38px; height:38px; fill:none; stroke:currentColor; stroke-width:1.15; stroke-linecap:round; }
+.activity-track { opacity:.16; }
+.health-copy {
+  grid-area:2/1; display:grid; justify-items:start; text-align:left;
+  white-space:nowrap; font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #0e1718a0;
+  animation:health-copy-in 150ms cubic-bezier(.22,.61,.36,1) both;
+}
+@keyframes health-copy-in { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:translateY(0); } }
+.health-copy>span { font-size:10px; line-height:14px; }
 .daily-copy small{font-size:10px;line-height:14px;color:#bdd7dc}
 .daily-copy b{font-weight:500;color:#d6e8eb}
 .daily-copy em,.water-icon em{font-style:normal;font-size:.85em;margin-left:2px;font-weight:400}
-.daily-copy strong em{font-size:.86em;font-weight:inherit;margin-left:3px}
 .reservoir-fill{transition:transform .7s ease}
 
 
@@ -319,27 +337,28 @@ onBeforeUnmount(() => { disposeFeedback?.();disposeState?.(); if (timer) window.
 @keyframes slosh { 0%,100% { transform:rotate(calc(-1 * var(--cup-tilt))); } 50% { transform:rotate(var(--cup-tilt)); } }
 @keyframes wave { from { transform:translateX(0); } to { transform:translateX(-28px); } }
 
-.wellness-controls{--icon-gap:clamp(3px,1.3vw,8px);user-select:none;position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:20px 16px 18px;align-content:center;column-gap:5px;flex:0 0 auto;padding:6px 8px;border-top:1px solid #ffffff14;color:#c2d8ca}
-.wellness-controls:has(.daily-reservoir){grid-template-columns:minmax(66px,.85fr) minmax(104px,1.25fr) minmax(83px,1fr);grid-template-rows:21.5px 14.5px 18px}
-.health-icon{min-width:0;position:relative;padding:0;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px}
-.health-icon svg{width:34px;height:40px;flex:none;overflow:visible}
-.health-icon .spine-visual{width:30px;height:54px}
+.wellness-controls { user-select:none;position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);column-gap:3px;padding:3px 6px;color:#c2d8ca; }
+.health-icon .spine-visual { width:20px; height:32px; }
 @media(prefers-reduced-motion:reduce){.bone-flight{transform:none}}
-.water-control{grid-template-columns:32px max-content}
-.health-icon .water-cup{width:32px;height:54px}
-.health-icon>.health-copy{min-width:32px;line-height:14px}
-.health-icon>.health-copy>span{grid-row:2}
-.health-icon>.health-copy>small{grid-row:3}
-.health-icon small{display:block;margin:0;color:currentColor;font-size:14px;font-weight:600;line-height:18px;font-variant-numeric:tabular-nums}
-.daily-reservoir:hover:not(:disabled),.health-icon:hover:not(:disabled){background:#ffffff08;filter:brightness(1.08)}
-.daily-reservoir:active:not(:disabled),.health-icon:active:not(:disabled){background:#ffffff12}
+.health-icon small{display:block;margin:0;color:currentColor;font-size:13px;font-weight:600;line-height:14px;font-variant-numeric:tabular-nums}
+.docked-above .health-icon,.docked-above .daily-reservoir { grid-template-rows:32px 40px; }
+.docked-above :is(.health-icon,.daily-reservoir)>svg { grid-row:2; }
+.docked-above .health-copy { grid-row:1; animation-name:health-copy-in-above; }
+@keyframes health-copy-in-above { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
+.docked-above .wellness-controls :is(.activity-undo,.water-undo) { top:auto; bottom:20px; }
+@media (max-height:48px) {
+  .wellness-controls :is(.health-icon,.daily-reservoir) { grid-template-rows:40px; }
+  .wellness-controls :is(.health-icon,.daily-reservoir)>svg { grid-row:1; }
+  .wellness-controls :is(.health-copy,.activity-track,.activity-undo,.water-undo) { display:none; }
+}
+:is(.daily-reservoir,.health-icon):hover:not(:disabled)>svg { filter:brightness(1.16) drop-shadow(0 1px 3px #0e171880); }
+:is(.daily-reservoir,.health-icon):active:not(:disabled)>svg { filter:brightness(.94) drop-shadow(0 1px 2px #0e1718a0); }
 .health-icon:disabled,.daily-reservoir:disabled{cursor:default;opacity:.65}
 .water-icon{color:#b3e4ed}
-.water-icon>.health-copy{min-width:46px}
+.cup-ready .water-cup,.cup-ready:hover:not(:disabled) .water-cup { filter:drop-shadow(0 0 4px #78cbdc9e); }
 .spine-icon{color:#c1e4bb}
 .health-icon.disabled:not(:hover){color:#a8bbb0;opacity:.65}
 .health-icon.overdue{color:var(--overdue-color,#f3cf9c)}
-.health-icon i{position:absolute;top:3px;left:1px;width:3px;height:3px;border-radius:50%;background:currentColor}
 .water-slosh{transform-origin:13px 11.8px;animation:slosh 3.2s ease-in-out infinite}
 .water-wave{animation:wave 2.8s linear infinite}
 .water-icon.disabled .water-slosh,.water-icon.disabled .water-wave{animation-play-state:paused}

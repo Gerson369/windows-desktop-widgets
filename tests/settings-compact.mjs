@@ -293,33 +293,57 @@ try {
   }
   await resize('todos', 300)
   const updateFixtures = path.join(directory, 'service-fixtures.json')
-  async function setUpdateResponses(updateCheck, updateInstall) {
-    await fs.writeFile(updateFixtures + '.tmp', JSON.stringify({ updateCheck, updateInstall }))
+  async function setUpdateResponses(updateCheck, updateInstall, updateInstallEdition) {
+    await fs.writeFile(updateFixtures + '.tmp', JSON.stringify({ updateCheck, updateInstall, updateInstallEdition }))
     await fs.rename(updateFixtures + '.tmp', updateFixtures)
   }
   const updateText = text => until(() => evaluate(`document.querySelector('.settings-update-message')?.textContent.includes(${JSON.stringify(text)})`))
   const updateClick = label => clickText('.settings-update-button', label)
+  const editionClick = label => clickText('.settings-update-edition', label)
+  async function updateChoices() {
+    return evaluate(`[...document.querySelectorAll('.settings-update-edition')].map(button=>{
+      const bounds=button.getBoundingClientRect()
+      return {
+        label:button.textContent.trim(),
+        primary:button.classList.contains('settings-primary'),
+        detail:document.getElementById(button.getAttribute('aria-describedby'))?.textContent.trim(),
+        inside:bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight && button.scrollWidth<=button.clientWidth+1
+      }
+    })`)
+  }
   await setUpdateResponses({ status: 'error', message: '网络连接失败，请重试。' })
   await updateClick('检查更新')
   await updateText('网络连接失败')
   await setUpdateResponses({ status: 'current' })
   await updateClick('重新检查')
   await updateText('已是最新版本')
-  const offer = { status: 'available', version: '9.0.0' }
-  await setUpdateResponses(offer, { status: 'error', message: '校验失败，请重试。' })
+  const offer = { status: 'available', version: '9.0.0', currentEdition: 'setup', editions: ['setup', 'portable'] }
+  await setUpdateResponses(offer, offer, 'portable')
   await updateClick('检查更新')
-  await updateText('9.0.0')
+  await updateText('9.0.0 · 当前为安装版')
   await layout('300px 发现新版本')
-  await updateClick('下载并更新')
-  await updateText('42%')
-  assert.equal(await evaluate("document.querySelector('.settings-update-button').disabled"), true)
+  assert.deepEqual(await updateChoices(), [
+    { label: '更新安装版', primary: true, detail: '打开安装向导', inside: true },
+    { label: '更新免安装版', primary: false, detail: '选择保存位置后运行', inside: true }
+  ])
+  await screenshot(page, evaluate, 'settings-update-editions-300.png')
+  await editionClick('更新免安装版')
+  await updateText('当前为安装版')
+  assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:not(:disabled)').length"), 2)
+  await setUpdateResponses(offer, { status: 'error', message: '校验失败，请重试。' }, 'setup')
+  await editionClick('更新安装版')
+  await updateText('正在下载安装版 42%')
+  assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:disabled').length"), 2)
   await updateText('校验失败')
-  await setUpdateResponses(offer, { status: 'installing' })
+  assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:not(:disabled)').length"), 2)
+  const portableOffer = { ...offer, currentEdition: 'portable' }
+  await setUpdateResponses(portableOffer, { status: 'installing' }, 'portable')
   await updateClick('重新检查')
-  await updateText('9.0.0')
-  await updateClick('下载并更新')
+  await updateText('9.0.0 · 当前为免安装版')
+  assert.deepEqual((await updateChoices())[1], { label: '更新免安装版', primary: true, detail: '原位替换并重新打开', inside: true })
+  await editionClick('更新免安装版')
   await updateText('正在启动更新')
-  report.checks.push('300px: offline retry, up-to-date, version offer, explicit download, progress, failed verification and install handoff with simulated release responses')
+  report.checks.push('300px: both edition buttons fit; setup and portable actions send the selected edition; cancel, progress, retry and handoff use simulated release responses')
   const saved=JSON.parse(await fs.readFile(path.join(directory,'data','toolbox-data.json'),'utf8'))
   assert.equal(saved.settings.autoStart,false);assert.deepEqual(saved.settings.shortcuts,[]);assert.equal(saved.fileOperations.length,0)
   assert.equal(saved.suite.background,'#25312b');assert.equal(saved.suite.textColor,'#e8f4ee');assert.equal(saved.suite.fontSize,15);assert.equal(saved.settings.desktopModuleOpacity,88)

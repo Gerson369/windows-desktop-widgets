@@ -64,8 +64,11 @@ ipcMain.handle=(channel,listener)=>{
    if(channel==='suite:weather' && fixtures.weather?.[args[1]])return fixtures.weather[args[1]]
    if(channel==='app-update:check' && fixtures.updateCheck)return fixtures.updateCheck
    if(channel==='app-update:install' && fixtures.updateInstall){
-    args[0].sender.send('app-update:progress',42)
-    await new Promise(resolve=>setTimeout(resolve,600))
+    if(fixtures.updateInstallEdition && args[1]!==fixtures.updateInstallEdition)throw Error('更新按钮发送了错误的版本')
+    if(fixtures.updateInstall.status!=='available'){
+     args[0].sender.send('app-update:progress',42)
+     await new Promise(resolve=>setTimeout(resolve,600))
+    }
     return fixtures.updateInstall
    }
   }

@@ -155,6 +155,10 @@ export function migrateDesktopCollection(data: AppData, area: { x: number; y: nu
     }
     data.settings.desktopWidgetVersion = 5
   }
+  if (data.settings.desktopWidgetVersion < 6) {
+    data.settings.desktopHoverExpandEnabled = true
+    data.settings.desktopWidgetVersion = 6
+  }
 }
 
 export function selectVisibleDesktopItems<T extends DesktopScanItem & { displayName?: string }>(entries: Array<{ name: string }>, items: T[], roots: string[]): { items: T[]; missing: string[] } {

@@ -1,6 +1,26 @@
 import type { DesktopModule } from './types'
+import type { WidgetBounds } from './widget-snap'
 
-export const healthWidgetSize = { width: 300, height: 80 } as const
+export const healthWidgetSize = { width: 216, height: 80 } as const
+export const compactHealthHeight = 48
+export const compactPanelSize = 48
+export const hasCompactPanel = (module: Pick<DesktopModule, 'kind'>): boolean => module.kind === 'todos' || module.kind === 'quick'
+export const isCompactPanelBounds = ({ width, height }: WidgetBounds): boolean => width === compactPanelSize && height === compactPanelSize
+
+export function compactDesktopPanelBounds(panel: WidgetBounds, opensLeft: boolean): WidgetBounds {
+  return {
+    x: opensLeft ? panel.x + panel.width - compactPanelSize : panel.x,
+    y: panel.y, width: compactPanelSize, height: compactPanelSize
+  }
+}
+
+export function dockParentBounds(displayed: WidgetBounds, compact: WidgetBounds, full: WidgetBounds): WidgetBounds {
+  return { ...displayed, x: displayed.x + full.x - compact.x, width: full.width }
+}
+
+export function desktopPanelsAreJoined(left: WidgetBounds, right: WidgetBounds): boolean {
+  return Math.abs(left.x + left.width - right.x) <= 1 && Math.abs(left.y - right.y) <= 1
+}
 
 export const assistantTools = [
   { id: 'todos', title: '待办', icon: 'todo' },

@@ -66,6 +66,15 @@ test('keeps both static downloads until the portable asset is uploaded', async (
   assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
 })
 
+test('an older GitHub response does not roll back the published download links', async () => {
+  const version = '2.9.7'
+  const olderAssets = downloadUrls(version).map(browser_download_url => ({
+    name: browser_download_url.split('/').pop(), browser_download_url, size: 1024, state: 'uploaded'
+  }))
+  const page = await loadPage({ ok: true, json: async () => ({ ...release, tag_name: `v${version}`, assets: olderAssets }) })
+  assert.deepEqual(page.downloads, { urls: downloadUrls(packageVersion), version: `v${packageVersion}` })
+})
+
 const countedRelease = {
   ...release,
   assets: [

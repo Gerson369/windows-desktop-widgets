@@ -448,7 +448,8 @@ test('collection frame and independent todo retain every category without duplic
   const items = ['shortcut', 'folder', 'document', 'image', 'video', 'audio', 'system'].map(category => ({ path: 'C:/Desktop/' + category, name: category, category }))
   synchronizeDesktopGroups(data, items, { x: 0, y: 0, width: 1280, height: 720 }, '2026-10-19T00:00:00Z')
   assert.deepEqual(data.desktopModules.filter(module => module.visible).map(module => module.kind), ['quick', 'todos'])
-  assert.equal(data.settings.desktopWidgetVersion, 5)
+  assert.equal(data.settings.desktopWidgetVersion, 6)
+  assert.equal(data.settings.desktopHoverExpandEnabled, true)
   assert.equal(data.settings.desktopSnapDistance, 10)
   assert.equal(data.todos[0].title, 'Existing todo')
   const paths = collectionTabs.filter(tab => tab.id !== 'all').flatMap(tab => collectionItems(data, tab.id).map(item => item.path))
@@ -814,7 +815,10 @@ test('temporary hover expansion waits, defers collapse during interaction, and c
     blocked=false;runNext();assert.equal(hover.expanded.value,false)
     dragging=true;hover.enter();runNext();assert.equal(hover.expanded.value,false)
     dragging=false;hover.enter();runNext();hover.cancel();assert.equal(hover.expanded.value,false)
-    assert.deepEqual(calls,[true,false,true,false])
+    hover.enter();runNext();hover.dismiss()
+    hover.enter();assert.equal(tasks.size,0)
+    hover.leave();hover.enter();runNext();assert.equal(hover.expanded.value,true)
+    assert.deepEqual(calls,[true,false,true,false,true,false,true])
   } finally {for(const [key,value] of Object.entries(saved)){if(value===undefined)delete global[key];else global[key]=value}}
 })
 

@@ -28,8 +28,11 @@ class Launcher {
             child.WaitForExit();
             return child.ExitCode;
         }
+        bool inheritedPortableIdentity = Environment.GetEnvironmentVariable("PORTABLE_EXECUTABLE_FILE") != null
+            || Environment.GetEnvironmentVariable("PORTABLE_EXECUTABLE_DIR") != null
+            || Environment.GetEnvironmentVariable("PORTABLE_EXECUTABLE_APP_FILENAME") != null;
         File.WriteAllText(Environment.GetEnvironmentVariable("UPDATE_TEST_RESULT"),
-            Process.GetCurrentProcess().MainModule.FileName);
+            inheritedPortableIdentity ? "Inherited old portable identity" : Process.GetCurrentProcess().MainModule.FileName);
         return 0;
     }
 }`.trim())
@@ -47,41 +50,57 @@ class Launcher {
     startAppUpdateInstall({
       downloadPath: process.env.UPDATE_TEST_DOWNLOAD,
       portablePath: process.env.UPDATE_TEST_PORTABLE || undefined,
+      savedPortablePath: process.env.UPDATE_TEST_SAVED_PORTABLE || undefined,
       resourcesPath: ${JSON.stringify(resources)}
     }).catch(error => { require('node:fs').writeFileSync(process.env.UPDATE_TEST_RESULT, error.stack); process.exitCode = 1 })
   `)
-  for (const portable of [true, false]) {
+  for (const mode of ['replace-portable', 'setup', 'switch-to-portable', 'mismatched-portable']) {
+    const replacePortable = mode === 'replace-portable'
+    const mismatchedPortable = mode === 'mismatched-portable'
+    const savedPortable = mode === 'switch-to-portable' || mismatchedPortable
     const downloadDir = fs.mkdtempSync(path.join(root, 'download-'))
     const download = path.join(downloadDir, 'update.exe')
     fs.copyFileSync(fixture, download)
     fs.appendFileSync(download, 'new release')
     const expected = fs.readFileSync(download)
     const launcher = path.join(root, '正在使用 [桌面].exe')
-    if (portable) fs.copyFileSync(fixture, launcher)
-    const result = path.join(root, portable ? 'portable-result' : 'installer-result')
+    const savedPath = path.join(root, mode + ' [免安装].exe')
+    if (replacePortable) fs.copyFileSync(fixture, launcher)
+    if (savedPortable) fs.copyFileSync(mismatchedPortable ? fixture : download, savedPath)
+    const result = path.join(root, mode + '-result')
     const trigger = path.join(root, 'start-child')
-    if (portable) fs.writeFileSync(trigger, '')
-    if (!portable) {
+    if (replacePortable) fs.writeFileSync(trigger, '')
+    if (mode === 'setup') {
       const cache = path.join(root, 'gerson-update-helpers')
       const cached = fs.readdirSync(cache)
       assert.equal(cached.length, 1)
       fs.writeFileSync(path.join(cache, cached[0]), 'interrupted old cache')
     }
     const env = { ...process.env, TEMP: root, TMP: root, UPDATE_TEST_NODE: process.execPath, UPDATE_TEST_CHILD: child,
-      UPDATE_TEST_DOWNLOAD: download, UPDATE_TEST_PORTABLE: portable ? launcher : '',
-      UPDATE_TEST_RESULT: result, UPDATE_TEST_TRIGGER: trigger }
+      UPDATE_TEST_DOWNLOAD: download, UPDATE_TEST_PORTABLE: replacePortable ? launcher : '',
+      UPDATE_TEST_SAVED_PORTABLE: savedPortable ? savedPath : '',
+      UPDATE_TEST_RESULT: result, UPDATE_TEST_TRIGGER: trigger, PORTABLE_EXECUTABLE_FILE: launcher,
+      PORTABLE_EXECUTABLE_DIR: root, PORTABLE_EXECUTABLE_APP_FILENAME: 'GersonToolbox' }
+    const run = () => execFileSync(replacePortable ? launcher : process.execPath, replacePortable ? [] : [child],
+      { env, windowsHide: true, timeout: 30_000 })
+    if (mismatchedPortable) {
+      assert.throws(run, { status: 1 })
+      assert.match(fs.readFileSync(result, 'utf8'), /已保存的免安装版文件校验失败/)
+      assert.deepEqual(fs.readFileSync(savedPath), fs.readFileSync(fixture))
+      assert.deepEqual(fs.readFileSync(download), expected)
+      continue
+    }
     try {
-      execFileSync(portable ? launcher : process.execPath, portable ? [] : [child],
-        { env, windowsHide: true, timeout: 30_000 })
+      run()
     } catch (error) {
       if (fs.existsSync(result)) throw new Error(fs.readFileSync(result, 'utf8'))
       throw error
     }
     const deadline = Date.now() + 15_000
     while ((!fs.existsSync(result) || fs.existsSync(downloadDir)) && Date.now() < deadline) await delay(100)
-    assert.equal(fs.readFileSync(result, 'utf8'), portable ? launcher : download)
+    assert.equal(fs.readFileSync(result, 'utf8'), replacePortable ? launcher : savedPortable ? savedPath : download)
     assert.equal(fs.existsSync(downloadDir), false)
-    if (portable) assert.deepEqual(fs.readFileSync(launcher), expected)
+    if (replacePortable || savedPortable) assert.deepEqual(fs.readFileSync(replacePortable ? launcher : savedPath), expected)
   }
 })
 
