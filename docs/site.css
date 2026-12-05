@@ -67,6 +67,12 @@ h1 em { font-style: normal; color: var(--green); }
 .scene:not(:first-child) .scene-label { color: var(--green); }
 .scene img { width: 100%; height: auto; border-radius: 0 0 9px 9px; }
 .scene:hover { border-color: var(--muted); }
+.companion-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-top: 12px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 10px; background: #223338; }
+.companion-copy { flex: 1 1 250px; min-width: 0; }
+.companion-note h2 { font-size: 16px; font-weight: 650; }
+.companion-note p { margin-top: 3px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.companion-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border: 1px solid #587970; border-radius: 7px; color: var(--green); font-size: 14px; font-weight: 650; }
+.companion-link:hover { background: #304943; }
 .scene, .sample { --edge-light: #b4e8cfbd; position: relative; }
 .sample-collapsed { --edge-light: #f6d4a8bb; }
 .sample-health { --edge-light: #a8e5f1bb; }
