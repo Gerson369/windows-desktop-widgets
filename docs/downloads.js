@@ -33,14 +33,13 @@ async function refreshDownloadCount() {
   const baselineResponse = await fetch('./site/download-baseline.json', { credentials: 'omit' })
   if (!baselineResponse.ok) return
   const baseline = await baselineResponse.json()
-  const startedAt = new Date(baseline?.startedAt)
-  if (typeof baseline?.startedAt !== 'string' || !Number.isFinite(startedAt.getTime())) return
+  if (typeof baseline?.startedAt !== 'string' || !Number.isFinite(Date.parse(baseline.startedAt))) return
   for (const edition of ['setup', 'portable']) {
     const saved = baseline[edition]
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return
     if (!Object.entries(saved).every(([id, count]) => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(count) && count >= 0)) return
   }
-  const counts = { setup: 0, portable: 0 }
+  let total = 0
   const countedIds = new Set()
   for (let page = 1; ; page++) {
     const response = await fetch(`${releasesApi}?per_page=100&page=${page}`, { credentials: 'omit', cache: 'no-store' })
@@ -58,21 +57,14 @@ async function refreshDownloadCount() {
         countedIds.add(asset.id)
         const previous = baseline[edition][asset.id] ?? 0
         if (asset.download_count < previous) return
-        counts[edition] += asset.download_count - previous
+        total += asset.download_count - previous
       }
     }
     if (releases.length < 100) break
   }
   if (!countedIds.size) return
 
-  const start = startedAt.toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: false
-  })
-  document.querySelector('[data-download-total]').textContent =
-    `GitHub 正式版新增下载 ${(counts.setup + counts.portable).toLocaleString('zh-CN')} 次`
-  document.querySelector('[data-download-details]').textContent =
-    `安装版 ${counts.setup.toLocaleString('zh-CN')} 次 · 免安装版 ${counts.portable.toLocaleString('zh-CN')} 次 · 自北京时间 ${start} 起`
+  document.querySelector('[data-download-total]').textContent = total.toLocaleString('zh-CN')
 }
 
 Promise.allSettled([refreshDownloadLinks(), refreshDownloadCount()])

@@ -7,7 +7,6 @@ const { runInNewContext } = require('node:vm')
 const script = readFileSync(join(__dirname, '../docs/downloads.js'), 'utf8')
 const html = readFileSync(join(__dirname, '../docs/index.html'), 'utf8')
 const initialTotal = html.match(/data-download-total>([^<]*)</)[1]
-const initialDetails = html.match(/data-download-details>([^<]*)</)[1]
 const editions = ['setup', 'portable']
 const siteVersion = html.match(/data-release-version>v([^<]+)</)[1]
 
@@ -29,7 +28,7 @@ async function loadPage(response, countPages = [], startingCounts = baseline) {
   }))
   const label = { textContent: html.match(/data-release-version>([^<]+)</)[1] }
   const elements = { 'a[data-download]': links, '[data-release-version]': [label] }
-  const stats = { '[data-download-total]': { textContent: initialTotal }, '[data-download-details]': { textContent: initialDetails } }
+  const stats = { '[data-download-total]': { textContent: initialTotal } }
   const document = { querySelectorAll: selector => elements[selector], querySelector: selector => stats[selector] }
   const fetch = async url => {
     if (url === './site/download-baseline.json') return {
@@ -44,8 +43,7 @@ async function loadPage(response, countPages = [], startingCounts = baseline) {
   await runInNewContext(script, { fetch, document })
   return {
     downloads: { urls: links.map(link => link.href), version: label.textContent },
-    total: stats['[data-download-total]'].textContent,
-    details: stats['[data-download-details]'].textContent
+    total: stats['[data-download-total]'].textContent
   }
 }
 
@@ -57,8 +55,7 @@ test('switches both downloads and the version label to a complete release', asyn
 test('keeps both static downloads when GitHub rate-limits requests', async () => {
   const page = await loadPage({ ok: false, status: 403 })
   assert.deepEqual(page.downloads, { urls: downloadUrls(siteVersion), version: `v${siteVersion}` })
-  assert.equal(page.total, '下载统计暂不可用')
-  assert.doesNotMatch(page.details, /\d/)
+  assert.equal(page.total, '—')
 })
 
 test('keeps both static downloads until the portable asset is uploaded', async () => {
@@ -88,30 +85,25 @@ test('counts gains and newly published assets across complete pages, counting ov
   const newRelease = { ...release, assets: [{ ...assets[0], id: 3, download_count: 5 }] }
   const start = { ...baseline, portable: { 2: 2, 99: 200 } } // Asset 99 has been taken down.
   const draft = { ...newRelease, draft: true, assets: [{ ...assets[0], id: 4, download_count: 100 }] }
-  const { total, details } = await loadPage({ ok: false }, [firstPage, [countedRelease, newRelease, draft]], start)
-  assert.match(total, /新增下载 7 次$/)
-  assert.match(details, /安装版 5 次 · 免安装版 2 次/)
+  const { total } = await loadPage({ ok: false }, [firstPage, [countedRelease, newRelease, draft]], start)
+  assert.equal(total, '7')
 })
 
 test('shows no number when a later stats page is rate limited', async () => {
   const page = await loadPage({ ok: true, json: async () => release }, [Array(100).fill(countedRelease)])
-  assert.equal(page.total, '下载统计暂不可用')
-  assert.equal(page.details, initialDetails)
+  assert.equal(page.total, '—')
   assert.deepEqual(page.downloads, { urls: downloadUrls('2.10.0'), version: 'v2.10.0' })
 })
 
 test('shows zero new downloads when positive lifetime counts match the starting record', async () => {
   const page = await loadPage({ ok: false }, [[countedRelease]])
-  assert.match(page.total, /新增下载 0 次$/)
-  assert.match(page.details, /安装版 0 次 · 免安装版 0 次/)
-  assert.match(page.details, /12:00/)
+  assert.equal(page.total, '0')
 })
 
 test('withholds the total for missing counts, stale upstream counts or an unavailable starting record', async () => {
   const incomplete = { ...release, assets: [countedRelease.assets[0], assets[1]] }
   const missing = await loadPage({ ok: false }, [[incomplete]])
-  assert.equal(missing.total, '下载统计暂不可用')
-  assert.equal(missing.details, initialDetails)
+  assert.equal(missing.total, '—')
   const stale = { ...release, assets: [{ ...assets[0], download_count: 2 }, { ...assets[1], download_count: 10 }] }
   assert.equal((await loadPage({ ok: false }, [[stale]])).total, initialTotal)
   for (const invalid of [null, { ...baseline, portable: null }, { ...baseline, setup: { 1: -1 } }]) {

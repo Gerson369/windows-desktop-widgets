@@ -10,9 +10,10 @@
   <meta property="og:title" content="桌面搭子 · 桌面清爽，东西好找">
   <meta property="og:description" content="把散在桌面上的图标分类收好，常用的双击就开。收起面板，留出地方看看喜欢的壁纸。免费下载 Windows 安装版或免安装版。">
   <link rel="icon" id="site-favicon" href="./site/favicon.ico">
-  <link rel="stylesheet" href="./site.css?v=20261205-icons">
-  <script src="./downloads.js?v=2.9.15" defer></script>
+  <link rel="stylesheet" href="./site.css?v=20261205-motion">
+  <script src="./downloads.js?v=20261205-total" defer></script>
   <script src="./icons.js" defer></script>
+  <script src="./site-motion.js?v=20261205-motion" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至主要内容</a>
@@ -36,20 +37,17 @@
           <a class="button primary" data-download="setup" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.15/windows-desktop-widgets-2.9.15-x64-setup.exe"><span class="download-icon" aria-hidden="true">↓</span>下载安装版</a>
           <a class="button secondary" data-download="portable" href="https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.15/windows-desktop-widgets-2.9.15-x64-portable.exe">下载免安装版</a>
         </div>
+        <p class="download-stats" role="status" aria-atomic="true"><span>下载次数</span><strong data-download-total>—</strong></p>
         <p class="download-help">想先试试？免安装版下载后双击就能用。</p>
-        <div class="download-stats" role="status">
-          <strong data-download-total>下载统计暂不可用</strong>
-          <small class="download-breakdown"><span data-download-details>GitHub 正式版安装包与免安装包</span> · <a href="./site/download-baseline.json">起算记录</a> · <a href="https://api.github.com/repos/Gerson369/windows-desktop-widgets/releases?per_page=100">GitHub 记录 ↗</a></small>
-        </div>
         <p class="release"><span data-release-version>v2.9.15</span><span class="divider" aria-hidden="true">/</span>免费开源<span class="divider" aria-hidden="true">/</span><a href="https://github.com/Gerson369/windows-desktop-widgets/releases/latest">版本说明 <span aria-hidden="true">↗</span></a></p>
       </div>
       <figure class="desktop-figure">
         <div class="comparison">
-          <a href="./images/comparison/before.webp" class="scene">
+          <a href="./images/comparison/before.webp" class="scene" data-preview>
             <span class="scene-label">整理前</span>
             <img src="./images/comparison/before.webp" width="960" height="720" alt="应用图标密密排在桌面上，点开看大图">
           </a>
-          <a href="./images/comparison/after.webp" class="scene">
+          <a href="./images/comparison/after.webp" class="scene" data-preview>
             <span class="scene-label">整理后</span>
             <img src="./images/comparison/after.webp" width="960" height="720" alt="同一张壁纸上，图标收进桌面一角的分类面板，点开看大图">
           </a>
@@ -61,7 +59,7 @@
     <section id="widgets" class="widgets" aria-labelledby="widgets-title">
       <div class="section-heading"><h2 id="widgets-title">收纳与小组件</h2><a class="text-link" href="https://github.com/Gerson369/windows-desktop-widgets#画面截图">查看全部截图 <span aria-hidden="true">↗</span></a></div>
       <div class="gallery">
-        <a class="card" href="./images/v2.9.14/collection-menu.png">
+        <a class="card" href="./images/v2.9.14/collection-menu.png" data-preview>
           <div class="sample sample-files"><img src="./images/v2.9.14/collection-menu.png" width="570" height="795" alt="收纳框内的文件分类和右键菜单" loading="lazy"></div>
           <div class="card-heading"><h3>桌面收纳</h3><span aria-hidden="true">↗</span></div>
           <p>按分类浏览，或输入名字查找。把常用图标置顶，拖成自己顺手的次序，双击就能打开。</p>
@@ -74,7 +72,7 @@
           <div class="card-heading"><h3>悬停展开</h3><span aria-hidden="true">↗</span></div>
           <p>收起后只留两个小图标。想用哪个就把鼠标移过去，离开自动收起。点一下还能锁定展开。三个组件吸附后，拖动任意一个就能一起移动。</p>
         </a>
-        <a class="card" href="./images/v2.9.14/health-expanded.png">
+        <a class="card" href="./images/v2.9.14/health-expanded.png" data-preview>
           <div class="sample sample-health"><div class="health-pair">
             <img src="./images/v2.9.14/health-compact.png" width="324" height="72" alt="收起后浮在桌面上的脊柱、水瓶和水杯" loading="lazy">
             <img src="./images/v2.9.14/health-expanded.png" width="324" height="120" alt="悬停后显示活动进度、已喝和剩余水量" loading="lazy">
@@ -95,5 +93,12 @@
     </div>
     <div class="footer-links"><a href="https://github.com/Gerson369/windows-desktop-widgets/blob/main/CHANGELOG.md">更新日志 <span aria-hidden="true">↗</span></a><a href="https://github.com/Gerson369/windows-desktop-widgets/issues">反馈问题 <span aria-hidden="true">↗</span></a></div>
   </footer>
+  <dialog class="image-preview" aria-labelledby="preview-title">
+    <div class="preview-header">
+      <h2 id="preview-title"></h2>
+      <button type="button" data-preview-close autofocus>关闭</button>
+    </div>
+    <img alt="">
+  </dialog>
 </body>
 </html>
