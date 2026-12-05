@@ -21,9 +21,13 @@
 !/docs/index.html
 !/docs/site.css
 !/docs/downloads.js
+!/docs/icons.js
 !/docs/site/
 /docs/site/*
 !/docs/site/icon.png
+!/docs/site/icon-window.png
+!/docs/site/icon-organizer.png
+!/docs/site/favicon.ico
 !/docs/site/desktop-wallpaper.webp
 !/docs/site/download-baseline.json
 
