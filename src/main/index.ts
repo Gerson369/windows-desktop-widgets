@@ -90,6 +90,9 @@ const cancelFileSearch = (webContentsId: number): void => {
 }
 
 const isDevelopment = !app.isPackaged
+// On Windows a driver reset can leave layered desktop windows presenting black
+// instead of their transparent background. Paint these small widgets in software.
+if (process.platform === 'win32') app.disableHardwareAcceleration()
 // 仅在端到端验收显式开启时开放本地调试端口，避免普通开发环境与其他服务争抢 9222。
 if (isDevelopment && process.env.GERSON_E2E_DEBUG === '1') {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.GERSON_E2E_DEBUG_PORT || '9222')
