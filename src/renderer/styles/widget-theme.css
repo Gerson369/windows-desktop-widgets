@@ -38,6 +38,10 @@
   --widget-outline: transparent;
 }
 
+.widget-compact ~ .health-flood {
+  display: none;
+}
+
 :is(.assistant-panel, .desktop-collection).widget-compact > .module-header {
   flex: 1;
   justify-content: center;

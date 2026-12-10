@@ -4,9 +4,9 @@
 
 桌面搭子帮你把散在 Windows 桌面上的应用、文件和图片分类收好。常用的可以置顶，想找时搜名字，不用时收起面板，把空间留给壁纸。待办、便签、日历和喝水活动提醒也可以随手打开。
 
-**Windows 10 / 11 x64 · v2.9.19 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.20 · MIT 开源**
 
-[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.19) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.20) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
@@ -39,6 +39,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.20 | 2026-12-10 | 修复水杯溢出时折叠图标后出现浅蓝色方块的问题。 |
 | v2.9.19 | 2026-12-10 | 吸附组件可按 Alt 单独移开，简化设置和便签，倒数日随窗口宽度切换 3 至 5 列。 |
 | v2.9.16 | 2026-12-07 | 修复显卡驱动重置后桌面组件的透明区域可能变黑的问题。 |
 | v2.9.15 | 2026-12-05 | 三个组件吸附后整组拖动，修复折叠留缝、拖动跳位和重新吸附后分开的问题。 |
@@ -93,9 +94,9 @@
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/windows-desktop-widgets-2.9.19-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/windows-desktop-widgets-2.9.19-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.20/windows-desktop-widgets-2.9.20-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.20/windows-desktop-widgets-2.9.20-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.20/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 

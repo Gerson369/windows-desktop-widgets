@@ -92,8 +92,16 @@ try {
   assert.deepEqual(await savedDock(),{parentId:'todos',edge:'left',offset:0})
   await drag('health',[[16,13],[34,28],[42,31]])
   assert.ok(await checkSideDock())
+  const overdue = { now: 600000, paused: false, state: { hydration: { startedAt: 0, dueAt: 60000, intervalMinutes: 1 } }, floodOrder: ['health', 'quick', 'todos'] }
+  await fs.writeFile(path.join(directory, 'snapshot'), JSON.stringify(overdue))
+  const floodDisplay = id => evaluate[id](`(() => {
+    const flood = document.querySelector('.health-flood[data-water-level="1"]');
+    return flood ? getComputedStyle(flood).display : null;
+  })()`)
+  for (const id of ['quick', 'todos']) await until(async () => await floodDisplay(id) === 'block')
   await setCollapsed('todos',true); await setCollapsed('quick',true)
   await until(checkSideDock)
+  for (const id of ['quick', 'todos']) assert.equal(await floodDisplay(id), 'none', `${id} shows a flood layer behind the collapsed icon`)
   await drag('quick',[[20,12],[31,36],[-10,43],[52,30]])
   await drag('todos',[[8,13],[28,20]])
   await drag('health',[[22,14],[33,22]])
@@ -102,6 +110,7 @@ try {
   await drag('health',[[-120,180]],{detach:true,members:['health']})
   assert.equal(await savedDock(),null)
   await setCollapsed('todos',false); await setCollapsed('quick',false)
+  for (const id of ['quick', 'todos']) assert.equal(await floodDisplay(id), 'block', `${id} lost the expanded water animation`)
   const before=await positions()
   const target=[before.todos.x+20-before.health.x,before.todos.y+before.todos.height-before.health.y]
   await drag('health',[target],{members:['health']})
