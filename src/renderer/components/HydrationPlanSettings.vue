@@ -86,9 +86,15 @@ function setPlan(patch: Partial<HydrationPlan>) {
   void savePlan()
 }
 
-function setNumber(key: 'goalMl' | 'cupMl', event: Event) {
-  setPlan({ [key]: Number((event.target as HTMLInputElement).value) })
+function planNumberField(key: 'goalMl' | 'cupMl') {
+  return computed({
+    get: () => draft[key],
+    set: (value: number | string) => setPlan({ [key]: Number(value) })
+  })
 }
+
+const goalField = planNumberField('goalMl')
+const cupField = planNumberField('cupMl')
 
 async function saveSettings(patch: Partial<AppSettings>) {
   const current = ++settingRevision
@@ -162,12 +168,12 @@ function blur(event: KeyboardEvent) {
       <div class="health-field-grid hydration-common-fields">
         <div class="settings-field">
           <label for="hydration-goal">每日目标 <span>ml</span></label>
-          <input id="hydration-goal" :value="draft.goalMl" type="number" list="hydration-goal-options" min="500" max="5000" step="100" aria-describedby="hydration-recording-hint" @change="setNumber('goalMl', $event)" @keydown.enter.prevent="blur"/>
+          <input id="hydration-goal" v-model.lazy="goalField" type="number" list="hydration-goal-options" min="500" max="5000" step="100" aria-describedby="hydration-recording-hint" @keydown.enter.prevent="blur"/>
           <datalist id="hydration-goal-options" aria-label="每日目标快捷选择"><option v-for="ml in [1000, 2000, 3000]" :key="ml" :value="ml" :label="`${ml / 1000} L`"/></datalist>
         </div>
         <div class="settings-field">
           <label for="hydration-cup">水杯容量 <span>ml</span></label>
-          <input id="hydration-cup" :value="draft.cupMl" type="number" list="hydration-cup-options" min="50" max="1000" aria-describedby="hydration-recording-hint" @change="setNumber('cupMl', $event)" @keydown.enter.prevent="blur"/>
+          <input id="hydration-cup" v-model.lazy="cupField" type="number" list="hydration-cup-options" min="50" max="1000" aria-describedby="hydration-recording-hint" @keydown.enter.prevent="blur"/>
           <datalist id="hydration-cup-options" aria-label="水杯容量快捷选择"><option v-for="ml in [200, 250, 300, 500]" :key="ml" :value="ml" :label="`${ml} ml`"/></datalist>
         </div>
       </div>
@@ -199,7 +205,7 @@ function blur(event: KeyboardEvent) {
 
     <section class="health-settings-section sound-settings" aria-labelledby="health-sound-heading">
       <div class="health-setting-heading">
-        <div><h3 id="health-sound-heading">提醒声音</h3><p class="settings-hint">仅控制通知声音。</p></div>
+        <h3 id="health-sound-heading">提醒声音</h3>
         <div class="health-switch"><span>{{ data.settings.healthSoundEnabled ? '已开启' : '已关闭' }}</span><button class="settings-switch" role="switch" aria-label="提醒声音" :aria-checked="data.settings.healthSoundEnabled" :disabled="settingsSaving" @click="saveSettings({ healthSoundEnabled: !data.settings.healthSoundEnabled })"/></div>
       </div>
     </section>

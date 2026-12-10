@@ -34,6 +34,10 @@ export function selectCollectionPaths(paths: string[], selected: Set<string>, an
 
 export interface CollectionItem { path: string; name: string; extension: string; isDirectory: boolean; createdAt?: string; modifiedAt?: string; category?: string; pinned?: boolean }
 
+export function isElevatableApplicationPath(path: string): boolean {
+  return /\.(exe|lnk)$/i.test(path)
+}
+
 export function normalizeDesktopPinnedPaths(source: unknown): string[] {
   return Array.isArray(source) ? [...new Set(source.filter((path): path is string => typeof path === 'string' && path.length > 0 && path.length <= 32767))].slice(0, 10000) : []
 }

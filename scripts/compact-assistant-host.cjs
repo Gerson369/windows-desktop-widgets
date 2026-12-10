@@ -4,6 +4,18 @@ const path=require('node:path')
 const root=path.resolve(__dirname,'..')
 const testDirectory=process.env.GERSON_E2E_DATA_DIRECTORY
 if(!testDirectory || !path.isAbsolute(testDirectory))throw Error('The test host requires an absolute isolated data directory')
+const childProcess = require('node:child_process')
+const { promisify } = require('node:util')
+const execFile = childProcess.execFile
+const run = promisify(execFile)
+childProcess.execFile = (...args) => execFile(...args)
+childProcess.execFile[promisify.custom] = (file, args, options) => {
+ if(path.basename(file) === 'GersonDesktopHostBridge.exe' && args[0] === 'run-as') {
+  fs.appendFileSync(path.join(testDirectory,'run-as.jsonl'), JSON.stringify(args[1])+'\n')
+  return Promise.resolve({ stdout: '{"ok":true,"launched":false}', stderr: '' })
+ }
+ return run(file,args,options)
+}
 // Test notifications stay in this process's evidence directory and never reach Windows.
 Notification.prototype.show=function(){
  fs.appendFileSync(path.join(testDirectory,'notifications.jsonl'),JSON.stringify({title:this.title,body:this.body,at:Date.now()})+'\n')

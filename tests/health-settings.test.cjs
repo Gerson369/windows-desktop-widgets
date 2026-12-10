@@ -74,13 +74,13 @@ test('failed water goal saves preserve the draft across updates and retry withou
 test('invalid default record amounts stay in the draft without calling the save API', async () => {
   const health = healthSettings()
   try {
-    health.state.setNumber('cupMl', { target: { value: '0' } })
+    health.state.cupField.value = 0
     await flushSaves()
     assert.equal(health.calls.length, 0)
     assert.equal(health.state.planFailed.value, true)
     assert.match(health.state.planMessage.value, /50.*1000/)
     assert.equal(health.state.draft.cupMl, 0)
-    health.state.setNumber('cupMl', { target: { value: '300' } })
+    health.state.cupField.value = 300
     await flushSaves()
     assert.equal(health.state.planFailed.value, false)
     assert.equal(health.props.data.settings.hydrationPlan.cupMl, 300)
@@ -92,8 +92,8 @@ test('both reminder modes save a daily goal and default amount without turning n
     const health = healthSettings({ enabled })
     try {
       await health.state.saveSettings({ hydrationReminderEnabled: false, sedentaryReminderEnabled: false })
-      health.state.setNumber('goalMl', { target: { value: '2500' } })
-      health.state.setNumber('cupMl', { target: { value: '300' } })
+      health.state.goalField.value = 2500
+      health.state.cupField.value = 300
       await flushSaves()
       assert.equal(health.props.data.settings.hydrationPlan.goalMl, 2500)
       assert.equal(health.props.data.settings.hydrationPlan.cupMl, 300)

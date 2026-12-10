@@ -19,11 +19,11 @@ import { bindRoundedWidgetShape } from './widget-window-shape'
 import { noteContent, noteContentLimit } from '../shared/note-content'
 import { registerAppUpdates } from './app-update-ipc'
 import { registerDesktopShortcut } from './desktop-shortcut'
-import { normalizeCollectionSorts, normalizeCollectionRules, type CollectionProgress } from './desktop-collection'
+import { isElevatableApplicationPath, normalizeCollectionSorts, normalizeCollectionRules, type CollectionProgress } from './desktop-collection'
 import { dueTodoReminders, validateTodoReminder } from './todo-reminders'
 import { renameCollectedFile } from './file-rename'
 import { classifyDesktopItem } from './desktop-categories'
-import { collectDesktop, releaseDesktop, updateDesktopCollection, startDesktopGestures, stopDesktopGestures } from './desktop-host'
+import { collectDesktop, releaseDesktop, updateDesktopCollection, startDesktopGestures, stopDesktopGestures, runAsAdministrator } from './desktop-host'
 import { readFileIcon, invalidateFileIcon } from './file-icons'
 import { captureWidgetLayout, applyWidgetLayout } from './widget-layout'
 import { readShellDesktopItems, isDesktopInventoryCurrent, type ShellDesktopItem } from './desktop-shell'
@@ -34,7 +34,6 @@ import { applyBackup, createCategoryLayoutPlan, getDesktopStatus, readDesktopLay
 import { captureDisplay, captureFullScreen, captureWindowList, copyImageDataUrl, inspectSearchBackend, openPath, refreshIconCache, revealPath, searchFiles, setWindowsDesktopIconsHidden, watchDirectory } from './system-services'
 import { assignOrganizationItem, desktopRoot, executeBatchRename, executeOrganization, previewBatchRename, previewOrganization, recentDesktopFiles, revertOperation, scanDesktop } from './organizer-services'
 
-let widgetsTemporarilyHidden = false
 let mainWindow: BrowserWindow | null = null
 let mainWindowExplicitOpen = false
 let quickSearchWindow: BrowserWindow | null = null
@@ -48,7 +47,7 @@ const draggingDesktopWidgets = new Set<string>()
 const resizingDesktopWidgets = new Set<string>()
 const isDesktopWidgetInteracting = (id: string): boolean => draggingDesktopWidgets.has(id) || resizingDesktopWidgets.has(id)
 type DesktopModuleMove = { id: string; window: BrowserWindow; module: DesktopModule; bounds: Electron.Rectangle; visible: Electron.Rectangle; compact: boolean }
-type DesktopDrag = { panels: [DesktopModuleMove, ...DesktopModuleMove[]]; envelope: Electron.Rectangle; pointer: Electron.Point; ending: boolean }
+type DesktopDrag = { panels: [DesktopModuleMove, ...DesktopModuleMove[]]; envelope: Electron.Rectangle; pointer: Electron.Point; detach: boolean; ending: boolean }
 const desktopDragOrigins = new Map<string, DesktopDrag>()
 const hoverExpandedModules = new Set<string>()
 const applyingDesktopModuleBounds = new Set<string>()
@@ -356,6 +355,7 @@ const desktopModuleBounds = (module: DesktopModule): Electron.Rectangle => {
 }
 
 const followDockedHealth = (parentId: string, bounds: Electron.Rectangle): void => {
+  if (desktopDragOrigins.get(parentId)?.detach) return
   const health=store.data.desktopModules.find(item=>item.kind==='health' && item.dock?.parentId===parentId)
   const window=health && desktopModuleWindows.get(health.id)
   const parent = store.data.desktopModules.find(item => item.id === parentId)
@@ -452,11 +452,11 @@ const captureDesktopModuleMove = (id: string, window: BrowserWindow): DesktopMod
   return { id, window, module, bounds: movedFull, visible, compact }
 }
 
-const findHealthDock = (visible: Electron.Rectangle): WidgetDock | undefined => {
+const findHealthDock = (visible: Electron.Rectangle, excludedParent?: string): WidgetDock | undefined => {
   if (store.data.settings.snapMode === 'none') return
   const parents = store.data.desktopModules.flatMap(parent => {
     const window = desktopModuleWindows.get(parent.id)
-    return hasCompactPanel(parent) && window && !window.isDestroyed() && window.isVisible()
+    return parent.id !== excludedParent && hasCompactPanel(parent) && window && !window.isDestroyed() && window.isVisible()
       ? [{ id: parent.id, bounds: window.getBounds(), module: parent }] : []
   })
   const dock = findWidgetDock(visible, parents)
@@ -469,13 +469,13 @@ const findHealthDock = (visible: Electron.Rectangle): WidgetDock | undefined => 
   return dock
 }
 
-const saveDesktopModuleMoves = (moves: DesktopModuleMove[], displayId?: number) => store.update((data) => {
+const saveDesktopModuleMoves = (moves: DesktopModuleMove[], displayId?: number, detach = false) => store.update((data) => {
   const movingHealth = moves.some(move => move.module.kind === 'health')
   for (const { id, bounds, visible, compact } of moves) {
     const target = data.desktopModules.find((item) => item.id === id)
     if (!target) continue
     if (target.kind === 'health') {
-      if (moves.length === 1) target.dock = findHealthDock(visible)
+      if (moves.length === 1) target.dock = detach ? undefined : findHealthDock(visible)
       const healthBounds = fullHealthBounds(visible, target.dock?.edge)
       Object.assign(target, healthBounds, { preferredBounds: healthBounds })
     } else {
@@ -491,9 +491,14 @@ const saveDesktopModuleMoves = (moves: DesktopModuleMove[], displayId?: number) 
     if (!movingHealth) {
       const health = data.desktopModules.find(item => item.kind === 'health' && item.dock?.parentId === id)
       const child = health && desktopModuleWindows.get(health.id)
-      if (health && child && !child.isDestroyed()) {
-        const healthBounds = fullHealthBounds(child.getBounds(), health.dock?.edge)
-        Object.assign(health, healthBounds, { preferredBounds: healthBounds, displayId: target.displayId })
+      if (health) {
+        const childBounds = child && !child.isDestroyed() ? child.getBounds() : undefined
+        if (detach) health.dock = childBounds && findHealthDock(childBounds, id)
+        if (childBounds) {
+          const healthBounds = fullHealthBounds(childBounds, health.dock?.edge)
+          const childDisplayId = detach ? screen.getDisplayMatching(childBounds).id : target.displayId
+          Object.assign(health, healthBounds, { preferredBounds: healthBounds, displayId: childDisplayId })
+        }
       }
     }
   }
@@ -556,7 +561,7 @@ const startDesktopDrag = (module: DesktopModule, detach: boolean): void => {
   }
   const envelope = others.length ? enclosingWidgetBounds([expandedDragBounds(first), ...others.map(expandedDragBounds)]) : first.visible
 
-  const drag: DesktopDrag = { panels: [first, ...others], envelope, pointer: screen.getCursorScreenPoint(), ending: false }
+  const drag: DesktopDrag = { panels: [first, ...others], envelope, pointer: screen.getCursorScreenPoint(), detach, ending: false }
   for (const panel of drag.panels) {
     clearDesktopBoundsTimer(panel.id)
     draggingDesktopWidgets.add(panel.id)
@@ -568,7 +573,7 @@ const moveDesktopDrag = (drag: DesktopDrag) => {
   const raw = draggedWidgetBounds(drag.envelope, drag.pointer, screen.getCursorScreenPoint())
   const display = screen.getDisplayNearestPoint({ x: raw.x + Math.round(raw.width / 2), y: raw.y + Math.round(raw.height / 2) })
   const ids = new Set(drag.panels.map(panel => panel.id))
-  const neighbors = [...desktopModuleWindows, ...desktopZoneWindows]
+  const neighbors = drag.detach ? [] : [...desktopModuleWindows, ...desktopZoneWindows]
     .filter(([id, window]) => !ids.has(id) && !window.isDestroyed() && window.isVisible())
     .map(([, window]) => window.getBounds())
   const snapped = store.data.settings.snapMode === 'none' ? raw : snapWidgetBounds(raw, display.workArea, neighbors, store.data.settings.desktopSnapDistance)
@@ -591,7 +596,11 @@ const moveDesktopDrag = (drag: DesktopDrag) => {
 const finishDesktopDrag = async (id: string, drag: DesktopDrag, moved: DesktopModuleMove[], displayId: number): Promise<void> => {
   drag.ending = true
   try {
-    if (moved.length) await saveDesktopModuleMoves(moved, displayId)
+    const origin = drag.panels[0].visible
+    const destination = moved[0]?.visible
+    if (destination && (!drag.detach || destination.x !== origin.x || destination.y !== origin.y)) {
+      await saveDesktopModuleMoves(moved, displayId, drag.detach)
+    }
   } finally {
     desktopDragOrigins.delete(id)
     for (const panel of drag.panels) draggingDesktopWidgets.delete(panel.id)
@@ -610,7 +619,7 @@ const refreshDesktopModules = async (): Promise<void> => {
   }
   for (const module of desktopPanels(store.data.desktopModules)) {
     let window = desktopModuleWindows.get(module.id)
-    if ((!module.visible || widgetsTemporarilyHidden) && (!window || window.isDestroyed())) continue
+    if (!module.visible && (!window || window.isDestroyed())) continue
     if (!window || window.isDestroyed()) {
       window = createAppWindow({
         ...desktopModuleBounds(module),
@@ -649,10 +658,10 @@ const refreshDesktopModules = async (): Promise<void> => {
       await loadRenderer(window, { desktopModule: module.id })
     }
     applyDesktopModuleLayout(module, window)
-    if (module.visible && !widgetsTemporarilyHidden) { if(window.isMinimized()) window.restore(); window.showInactive() }
+    if (module.visible) { if(window.isMinimized()) window.restore(); window.showInactive() }
     else window.hide()
   }
-  if(store.data.settings.desktopCollected && !widgetsTemporarilyHidden) await updateDesktopCollection(collectionWindows())
+  if(store.data.settings.desktopCollected) await updateDesktopCollection(collectionWindows())
 }
 
 const desktopZoneBounds = (zone: DesktopZone): Electron.Rectangle => ({
@@ -967,7 +976,7 @@ const openAssistantFromTray = (): void => {
 const updateTrayMenu = (): void => {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: '打开桌面搭子', click: openAssistantFromTray },
-    { label: store.data.settings.desktopCollected ? '停止收纳，显示原桌面' : '自动收纳桌面', click: () => { void (store.data.settings.desktopCollected ? stopDesktopCollection() : startDesktopCollection()).catch(error => { new Notification({ title: '桌面收纳未完成', body: error.message }).show() }) } },
+    { label: store.data.settings.desktopCollected ? '显示原桌面' : '重新整理桌面', click: () => { void toggleDesktopCollection().catch(error => { new Notification({ title: '桌面切换未完成', body: error.message }).show() }) } },
     { label: '刷新文件分类', click: () => { void refreshDesktopGroups().catch(console.error) } },
     { label: '设置与布局恢复', click: () => { void showMainWindow('settings') } },
     { label: '喝水与久坐提醒', click: () => { void showMainWindow('reminders') } },
@@ -1065,7 +1074,8 @@ const stopDesktopCollection = async (showOriginalIcons = true): Promise<AppData>
   await releaseDesktop()
   const data = await store.update(draft => { draft.settings.desktopCollected = false })
   broadcastData()
-  if(showOriginalIcons)setCollectionProgress(false,'原桌面已显示，图标位置保持不变')
+  updateTrayMenu()
+  if (showOriginalIcons) setCollectionProgress(false, '')
   return data
 }
 
@@ -1078,13 +1088,17 @@ const refreshDesktopGroups = async (): Promise<AppData> => {
   } else if (process.platform === 'win32') {
     const roots = [desktopRoot(), ...(process.env.PUBLIC ? [join(process.env.PUBLIC, 'Desktop')] : [])]
     let missing = 0
+    let inventoryReady = false
     for (let attempt = 0; attempt < 4; attempt++) {
       const [shellItems, layout] = await Promise.all([readShellDesktopItems(createdAt), readDesktopLayout()])
       const selected = selectVisibleDesktopItems(layout.entries, shellItems, roots)
       missing = selected.missing.length
-      if (!missing) { items = selected.items; break }
+      // Explorer can return zero positions while its namespace still contains desktop files.
+      inventoryReady = layout.entries.length > 0 || !shellItems.some(item => item.category !== 'system')
+      if (inventoryReady && !missing) { items = selected.items; break }
       if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 300))
     }
+    if (!inventoryReady) throw new Error('暂时无法读取桌面图标，请稍后重试。')
     if (missing) throw new Error(`还有 ${missing} 个桌面项目未识别，原桌面保持显示。`)
   } else items = (await scanDesktop()).items
   for (const item of items) {
@@ -1107,6 +1121,9 @@ const startDesktopCollection = (): Promise<AppData> => {
   collectionTask=collectDesktopOnce().finally(()=>{collectionTask=null})
   return collectionTask
 }
+const toggleDesktopCollection = (): Promise<AppData> =>
+  store.data.settings.desktopCollected ? stopDesktopCollection() : startDesktopCollection()
+
 const collectDesktopOnce = async (): Promise<AppData> => {
   if (process.platform !== 'win32') throw new Error('桌面收纳目前仅支持 Windows。')
   collectionBusy = true
@@ -1150,7 +1167,8 @@ const collectDesktopOnce = async (): Promise<AppData> => {
     if(startupCollectionCancelled || desktopReleasePending)throw new Error('已停止本次收纳，原图标保持显示。')
     const data = await store.update(draft => { draft.settings.desktopCollected = true })
     broadcastData()
-    setCollectionProgress(false,`已收纳 ${data.desktopItems.length} 项`)
+    updateTrayMenu()
+    setCollectionProgress(false, '')
     return data
   } catch (error) {
     try { await stopDesktopCollection(false) }
@@ -1165,7 +1183,6 @@ const showDesktopWidgets = async (): Promise<void> => {
     data.settings.desktopModeEnabled = true
     const quick=data.desktopModules.find(module=>module.id==='quick')
     if(quick) quick.visible=true
-    widgetsTemporarilyHidden=false
   })
   broadcastData()
   await refreshDesktopModules()
@@ -1503,11 +1520,7 @@ const registerIpc = (): void => {
       await store.update(data=>{placeStartupWidgets(data,screen.getPrimaryDisplay().workArea);for(const module of data.desktopModules.filter(module=>['quick','todos'].includes(module.id))){module.displayId=screen.getPrimaryDisplay().id;module.preferredBounds={x:module.x,y:module.y,width:module.width,height:module.height}}})
       await fitDesktopWidgetsToDisplays();return
     }
-    if(action!=='toggle') throw new Error('显示操作无效。')
-    widgetsTemporarilyHidden=!widgetsTemporarilyHidden
-    if(widgetsTemporarilyHidden && store.data.settings.desktopCollected) await releaseDesktop()
-    await refreshDesktopModules();await refreshDesktopZones()
-    if(!widgetsTemporarilyHidden && store.data.settings.desktopCollected) await collectAtStartup()
+    throw new Error('显示操作无效。')
   })
   ipcMain.handle('todoReminders:set', async (_event, id: unknown, value: unknown) => {
     const todo=store.data.todos.find(item=>item.id===id)
@@ -1788,7 +1801,7 @@ const registerIpc = (): void => {
     if(action==='start') {
       if (desktopDragOrigins.has(id) || isDesktopWidgetInteracting(id)) return
       const module = store.data.desktopModules.find(item => item.id === id)
-      if (module) startDesktopDrag(module, module.kind === 'health' && detach === true)
+      if (module) startDesktopDrag(module, detach === true)
       return
     }
     const origin=desktopDragOrigins.get(id)
@@ -1905,6 +1918,7 @@ const registerIpc = (): void => {
   })
   ipcMain.handle('desktop:collect', () => startDesktopCollection())
   ipcMain.handle('desktop:release', () => stopDesktopCollection())
+  ipcMain.handle('desktop:toggleCollection', () => toggleDesktopCollection())
   ipcMain.handle('desktop:backupWidgets', async () => {
     const data = await store.update(draft => {
       const backup = captureWidgetLayout(draft, createId(), `组件布局 ${new Date().toLocaleString('zh-CN', { hour12: false })}`, new Date().toISOString())
@@ -2189,6 +2203,25 @@ const registerIpc = (): void => {
       broadcastData()
     }
     return error
+  })
+  ipcMain.handle('files:runAsAdministrator', async (event, path: unknown) => {
+    const collection = desktopModuleWindows.get('quick')
+    if (!collection || collection.isDestroyed() || event.sender !== collection.webContents) throw new Error('请在桌面收纳中选择应用。')
+    const source = requireCollectedPath(path)
+    if (!isElevatableApplicationPath(source) || !(await stat(source).catch(() => undefined))?.isFile()) {
+      throw new Error('请选择可运行的应用或应用快捷方式。')
+    }
+    if (extname(source).toLowerCase() === '.lnk') {
+      const target = shell.readShortcutLink(source).target
+      if (!isAbsolute(target) || extname(target).toLowerCase() !== '.exe' || !(await stat(target).catch(() => undefined))?.isFile()) {
+        throw new Error('此快捷方式没有指向可运行的应用。')
+      }
+    }
+    try { return await runAsAdministrator(source) }
+    catch (error) {
+      console.error('以管理员身份运行失败', error)
+      throw new Error('无法以管理员身份运行此应用。')
+    }
   })
   ipcMain.handle('files:reveal', (_event, path: unknown) => {
     if (!isSafeFilesystemPath(path)) throw new Error('文件路径无效。')

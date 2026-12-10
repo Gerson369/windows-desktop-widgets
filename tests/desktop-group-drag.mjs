@@ -129,7 +129,26 @@ try {
   const settled = await positions()
   assert.ok(stayedTogether(atEdge,settled,0,0), 'releasing at the work area edge must not jump or spread the group')
   assert.ok(closeTo(settled.todos.x+settled.todos.width,settled.quick.x))
-  console.log('Three native windows moved from each handle, stayed attached through collapse, and regrouped after detaching and re-docking health')
+
+  await drag('quick',[[25,30],[105,80]],{detach:true,members:['quick']})
+  assert.equal((await savedDock()).parentId,'todos', 'detaching collection preserves the remaining pair')
+  await drag('quick',[[-105,-80]],{detach:true,members:['quick']})
+  const beforeDetach = await positions()
+  await moveCursor(450,240)
+  await evaluate.todos(`(() => {
+    const trigger = document.querySelector('.compact-widget-button');
+    trigger.setPointerCapture = () => {};
+    trigger.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,altKey:true,screenX:450,screenY:240}));
+    trigger.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,screenX:455,screenY:240}));
+  })()`)
+  await delay(200)
+  await moveCursor(560,320)
+  await evaluate.todos(`document.querySelector('.compact-widget-button').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,screenX:560,screenY:320}))`)
+  await until(async()=>stayedTogether(beforeDetach,await positions(),110,80,['todos']))
+  await evaluate.todos(`document.querySelector('.compact-widget-button').dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))`)
+  await until(async()=>await savedDock()===null)
+  assert.ok(stayedTogether(beforeDetach,await positions(),110,80,['todos']), 'the other modules stay in place after releasing Alt drag')
+  console.log('Three native windows moved as a group and individually, including Alt-drag on a collapsed icon and re-docking health')
 } finally {
   closeAll()
   await fs.writeFile(path.join(directory,'quit'),'quit')

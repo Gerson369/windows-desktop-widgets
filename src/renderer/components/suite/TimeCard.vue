@@ -137,7 +137,9 @@ onBeforeUnmount(() => clearInterval(timer))
 .time-panel .time-text-button{display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:transparent;color:#c3d8cc;font-size:10px;line-height:18px;white-space:nowrap}
 .time-text-button svg{width:13px;height:13px}
 .time-panel .time-hint{margin:8px 0 0;color:#b7c6bf;font-size:10px;line-height:1.6}
-.countdown-list,.holiday-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.countdown-list,.holiday-grid{display:grid;grid-template-columns:repeat(var(--countdown-columns,3),minmax(0,96px));gap:6px}
+@container (min-width:358px){.countdown-list,.holiday-grid{--countdown-columns:4}}
+@container (min-width:434px){.countdown-list,.holiday-grid{--countdown-columns:5}}
 .countdown-item,.holiday-card{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 6px;border:1px solid var(--widget-line,#c1dfcc24);border-radius:12px;background:color-mix(in srgb,#c1dfcc08 calc(var(--widget-decoration,1)*100%),transparent)}
 .countdown-item{min-height:0}
 .countdown-item>b,.holiday-card>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:500;line-height:14px}

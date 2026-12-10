@@ -6,7 +6,6 @@ import { createSaveQueue } from '../save-queue'
 import { toolbox } from '../toolbox'
 
 const props = defineProps<{ note: StickyNote; floating?: boolean; autofocus?: boolean }>()
-const emit = defineEmits<{ focused: [] }>()
 const editor = ref<HTMLTextAreaElement>()
 const draft = ref(props.note.content)
 const error = ref('')
@@ -40,24 +39,20 @@ function edit(content: string) {
   timer = setTimeout(flush, 400)
 }
 
-function checklist(complete: boolean) {
-  if (complete && !draft.value.includes('☐')) return
-  edit(complete ? draft.value.replace('☐', '☑') : draft.value + (draft.value && !draft.value.endsWith('\n') ? '\n' : '') + '☐ ')
-}
-
 onMounted(() => {
-  if (props.autofocus) { editor.value?.focus(); emit('focused') }
+  if (props.autofocus) editor.value?.focus()
 })
 onBeforeUnmount(() => { void flush() })
-defineExpose({ flush, checklist })
+defineExpose({ flush })
 </script>
 
 <template>
   <textarea ref="editor" class="note-body" :class="{ 'inline-body': !floating, 'floating-body': floating }"
     rows="1" :value="draft" :maxlength="Math.max(noteContentLimit, note.content.length)"
-    aria-label="便签内容" placeholder="随手记，自动保存"
+    aria-label="便签内容" placeholder="写在这里…"
     @input="edit(($event.target as HTMLTextAreaElement).value)" @blur="flush" />
   <p v-if="error" role="alert">{{ error }} <button type="button" @click="flush">重试</button></p>
+  <slot :flush="flush" />
 </template>
 
 <style scoped>
@@ -76,7 +71,7 @@ defineExpose({ flush, checklist })
   resize: none;
   border: 0;
   outline: 0;
-  padding: 15px;
+  padding: 3px 16px 16px;
   background: transparent;
   color: #3c2e15;
   font: 14px/1.6 Inter, "Microsoft YaHei", sans-serif;

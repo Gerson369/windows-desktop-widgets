@@ -98,7 +98,7 @@ try {
   await until(() => evaluate(`Boolean(document.querySelector('[data-tool=countdown]'))`))
   await evaluate(`document.querySelector('[data-tool=countdown]').click()`)
   await until(() => evaluate(`document.querySelectorAll('.countdown-item').length===3 && document.querySelectorAll('.holiday-card').length===6`))
-  for (const width of [300, 360, 420]) {
+  for (const [width, columns] of [[300, 3], [360, 3], [420, 4], [470, 5], [660, 5]]) {
     await resize(width)
     const layout = await evaluate(`(()=>{
       const box=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
@@ -110,10 +110,11 @@ try {
       });return {width:innerWidth,overflow:document.body.scrollWidth>innerWidth,lists,cards};
     })()`)
     assert.equal(layout.overflow, false)
-    for (const list of layout.lists) { assert.equal(list.columns, 3); assert.equal(list.overflow, false) }
+    for (const list of layout.lists) { assert.equal(list.columns, columns, `${width}px ${list.selector}`); assert.equal(list.overflow, false) }
     const reference=layout.cards.find(card=>card.kind==='holiday')
     for (const card of layout.cards) {
       assert.ok(Math.abs(card.box.width-reference.box.width)<1, `${width}px ${card.title} has a different width from holidays`)
+      assert.ok(card.box.width <= 96, `${width}px ${card.title} stretches beyond the preferred width`)
       assert.ok(Math.abs(card.box.height-reference.box.height)<1, `${width}px ${card.title} has a different height from holidays`)
       assert.equal(card.overflow, false, `${width}px ${card.title} overflows its card`)
       assert.equal(card.inlineActions, false)
@@ -130,7 +131,7 @@ try {
     for(const title of [longTitle,'今天的小目标']){await openMenu(title);await escapeMenu()}
     await openMenu(longTitle);await switchMenu('今天的小目标')
   }
-  report.checks.push('300/360/420px personal dates match holiday card widths and heights; long titles and real 1000/99999-day counts remain inside without an action row')
+  report.checks.push('300–660px uses three, four or five columns; both grids keep compact cards and fit long titles and 1000/99999-day counts')
   await resize(300,360);await openMenu('今天的小目标');await escapeMenu()
   await resize(300,300)
   const edgeMenu=await openMenu('今天的小目标')

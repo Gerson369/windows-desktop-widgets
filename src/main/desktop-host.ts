@@ -18,6 +18,13 @@ const bridgePath = (): string => app.isPackaged
   ? join(process.resourcesPath, 'native/GersonDesktopHostBridge.exe')
   : join(app.getAppPath(), 'native/DesktopHostBridge/GersonDesktopHostBridge.exe')
 
+export async function runAsAdministrator(path: string): Promise<boolean> {
+  const { stdout } = await run(bridgePath(), ['run-as', path], { windowsHide: true, encoding: 'utf8' })
+  const result = JSON.parse(stdout)
+  if (result.ok !== true || typeof result.launched !== 'boolean') throw new Error('无法以管理员身份运行此应用。')
+  return result.launched
+}
+
 export function startDesktopGestures(onDoubleClick: () => void): void {
   if (desktopGestureProcess) return
   const child = spawn(bridgePath(), ['watch-desktop',String(process.pid)], { windowsHide:true, stdio:['ignore','pipe','ignore'] })

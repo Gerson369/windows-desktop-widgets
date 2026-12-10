@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -126,6 +127,23 @@ internal static partial class DesktopHostBridge
         }
     }
 
+    static bool RunAsAdministrator(string path)
+    {
+        var launch = new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" };
+        if (String.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+            launch.WorkingDirectory = Path.GetDirectoryName(path);
+        try
+        {
+            using (Process.Start(launch)) { }
+            return true;
+        }
+        catch (Win32Exception error)
+        {
+            if (error.NativeErrorCode == 1223) return false;
+            throw;
+        }
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -137,6 +155,10 @@ internal static partial class DesktopHostBridge
             if(args.Length==2 && args[0]=="icon") { PrintShellIcon(args[1]); return 0; }
             if(args.Length==3 && args[0]=="icon") { PrintShellIcon(args[1],Int32.Parse(args[2])); return 0; }
             if(args.Length==2 && args[0]=="thumbnail") { PrintThumbnail(args[1]); return 0; }
+            if(args.Length==2 && args[0]=="run-as") {
+                Console.WriteLine(Json.Serialize(new { ok = true, launched = RunAsAdministrator(args[1]) }));
+                return 0;
+            }
             if(args.Length==3 && args[0]=="desktop-point") {
                 Console.WriteLine(Json.Serialize(new {ok=true,blank=BlankDesktopPoint(new MousePoint {X=Int32.Parse(args[1]),Y=Int32.Parse(args[2])})})); return 0;
             }

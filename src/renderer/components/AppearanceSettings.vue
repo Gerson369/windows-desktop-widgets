@@ -85,7 +85,7 @@ function stepFont(step: number) {
       <label for="widget-transparency">透明度 <output for="widget-transparency">{{ draft.transparency }}%</output></label>
       <input id="widget-transparency" v-model.number="draft.transparency" type="range" min="0" max="100" step="1" aria-label="透明度" aria-describedby="transparency-hint" @input="previewTransparency" @change="saveTransparency"/>
       <div class="slider-ends"><span>0% 不透明</span><span>100% 全透明</span></div>
-      <p id="transparency-hint" class="settings-hint">拖动实时预览，松开后保存。文字与图标保持清晰。</p>
+      <p id="transparency-hint" class="settings-hint">仅调整背景，文字与图标保持清晰。</p>
     </div>
     <label class="settings-row color-row">背景颜色 <span class="color-controls">
       <input v-model="draft.background" type="color" aria-label="组件背景颜色" @input="dirty.style = true" @change="saveStyle"/>

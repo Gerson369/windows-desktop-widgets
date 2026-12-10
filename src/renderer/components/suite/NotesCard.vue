@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import type { AppData, StickyNote } from '../../../main/types'
+import { noteContentLimit } from '../../../shared/note-content'
 import { toolbox } from '../../toolbox'
-import AssistantIcon from '../AssistantIcon.vue'
 import NoteBody from '../NoteBody.vue'
 
 defineProps<{ data: AppData }>()
-const focusId = ref('')
+const draft = ref('')
+const composer = ref<HTMLTextAreaElement>()
+const saving = ref(false)
 const error = ref('')
 
 async function perform(action: () => Promise<unknown>) {
@@ -15,9 +17,23 @@ async function perform(action: () => Promise<unknown>) {
 }
 
 async function add() {
-  const id = crypto.randomUUID()
-  focusId.value = id
-  await toolbox.entity.upsert('notes', { id, content: '', color: '#fff0a8', pinned: false, updatedAt: new Date().toISOString() })
+  const content = draft.value
+  if (saving.value || !content.trim()) return
+  saving.value = true
+  try {
+    await perform(async () => {
+      await toolbox.entity.upsert('notes', { id: crypto.randomUUID(), content, color: '#fff0a8', pinned: false, updatedAt: new Date().toISOString() })
+      draft.value = ''
+    })
+  } finally {
+    saving.value = false
+    await nextTick()
+    composer.value?.focus()
+  }
+}
+
+async function openWindow(note: StickyNote, flush: () => Promise<boolean>) {
+  if (await flush()) await perform(() => toolbox.notes.show(note.id))
 }
 
 async function remove(note: StickyNote) {
@@ -26,23 +42,27 @@ async function remove(note: StickyNote) {
 }
 </script>
 <template>
-  <button type="button" class="note-add" @click="perform(add)"><AssistantIcon name="plus"/>新建</button>
+  <form class="note-composer" @submit.prevent="add">
+    <textarea ref="composer" v-model="draft" rows="1" aria-label="新便签内容" placeholder="写下一张便签…" :disabled="saving" :maxlength="noteContentLimit" />
+    <button type="submit" :disabled="saving || !draft.trim()">添加</button>
+  </form>
   <div v-for="note in data.notes" :key="note.id" class="entry note-entry">
-    <NoteBody :note="note" :autofocus="focusId === note.id" @focused="focusId = ''" />
-    <div class="row">
-      <button @click="perform(() => toolbox.notes.show(note.id))">独立窗口</button>
-      <button @click="perform(() => remove(note))">删除</button>
-      <small>自动保存到本机</small>
-    </div>
+    <NoteBody :note="note" v-slot="{ flush }">
+      <div class="row note-actions">
+        <button type="button" @click="openWindow(note, flush)">独立窗口</button>
+        <button v-if="note.pinned" type="button" @click="perform(() => toolbox.notes.update(note.id, { pinned: false }))">取消置顶</button>
+        <button type="button" @click="perform(() => remove(note))">删除</button>
+      </div>
+    </NoteBody>
   </div>
-  <p v-if="!data.notes.length" class="empty-state">记下一个念头，从新建便签开始。</p>
   <p v-if="error" role="alert">{{ error }}</p>
 </template>
 
 <style scoped>
-.note-add { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.note-add svg { width: 15px; height: 15px; }
-.note-entry .row { gap: 6px; }
-.note-entry .row button { padding: 3px 8px; min-height: 28px; font-size: 11px; }
-.note-entry .row small { margin-left: auto; font-size: 10px; }
+.suite-content .note-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; margin: 0 0 8px; }
+.note-composer textarea { field-sizing: content; min-height: 0; resize: none; line-height: 1.6; }
+.note-composer button { white-space: nowrap; }
+.note-entry .note-actions { gap: 8px; }
+.note-entry .note-actions button { padding: 3px 6px; min-height: 26px; font-size: 11px; border-color: transparent; background: transparent; }
+.note-entry .note-actions button:hover { background: #ffffff12; }
 </style>

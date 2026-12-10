@@ -68,6 +68,57 @@ test('failed collection releases the shared task so retry is possible',async()=>
   const start=collectionStarter(()=>++calls===1?Promise.reject(Error('unavailable')):Promise.resolve('ready'))
   await assert.rejects(start(),/unavailable/);assert.equal(await start(),'ready')
 })
+test('each desktop toggle uses the current shared collection state', async () => {
+  const declaration = findNode(mainAst, node => ts.isVariableDeclaration(node) && node.name.getText(mainAst) === 'toggleDesktopCollection')
+  const settings = { desktopCollected: true }
+  const context = {
+    store: { data: { settings } },
+    startDesktopCollection: async () => { settings.desktopCollected = true },
+    stopDesktopCollection: async () => { settings.desktopCollected = false },
+    module: { exports: null }
+  }
+  const source = declaration.parent.getText(mainAst) + ';module.exports=toggleDesktopCollection'
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
+  await context.module.exports()
+  assert.equal(settings.desktopCollected, false)
+  await context.module.exports()
+  assert.equal(settings.desktopCollected, true)
+})
+test('a temporarily empty Explorer view cannot replace the saved collection', async () => {
+  const declaration = findNode(mainAst, node => ts.isVariableDeclaration(node) && node.name.getText(mainAst) === 'refreshDesktopGroups')
+  const item = { path: 'C:/Desktop/Note.txt', name: 'Note.txt', category: 'document' }
+  const data = { desktopItems: [item] }
+  const { selectVisibleDesktopItems } = loadTypeScript('src/main/desktop-widgets.ts')
+  let reads = 0
+  let recover = false
+  let writes = 0
+  let shellItems = [item]
+  const context = {
+    testDesktop: undefined, process: { platform: 'win32', env: {} }, desktopRoot: () => 'C:/Desktop',
+    readShellDesktopItems: async () => shellItems,
+    readDesktopLayout: async () => ({ entries: ++reads >= 2 && recover ? [{ name: item.name }] : [] }),
+    selectVisibleDesktopItems, setTimeout: callback => callback(),
+    store: { data, update: async change => { writes++; change(data); return data } },
+    screen: { getPrimaryDisplay: () => ({ workArea: {} }) },
+    synchronizeDesktopGroups: (draft, items) => { draft.desktopItems = items },
+    broadcastData() {}, refreshDesktopZones: async () => {}, shellDesktopItems: [], module: { exports: null }
+  }
+  const source = declaration.parent.getText(mainAst) + ';module.exports=refreshDesktopGroups'
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
+
+  await assert.rejects(context.module.exports(), /暂时无法读取桌面图标/)
+  assert.equal(writes, 0)
+  assert.deepEqual(data.desktopItems, [item])
+  reads = 0
+  recover = true
+  await context.module.exports()
+  assert.equal(reads, 2)
+  assert.deepEqual(data.desktopItems, [item])
+  recover = false
+  shellItems = []
+  await context.module.exports()
+  assert.equal(data.desktopItems.length, 0)
+})
 test('collection readiness accepts an explicit fallback but rejects missing inventory or missing visuals',()=>{
   const call=findNode(mainAst,node=>ts.isCallExpression(node) && node.expression.getText(mainAst).endsWith('executeJavaScript') && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text.includes('data-inventory-ready'))
   const ready=(header,items)=>Boolean(vm.runInNewContext(call.arguments[0].text,{document:{querySelector:()=>header,querySelectorAll:()=>items}}))

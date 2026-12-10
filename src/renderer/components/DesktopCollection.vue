@@ -7,7 +7,7 @@ import AssistantIcon from './AssistantIcon.vue'
 import { useDesktopDrag } from '../useDesktopDrag'
 import { compactWidgetHoverDelay, useWidgetHover } from '../useWidgetHover'
 const titleDrag=useDesktopDrag(true)
-import { collectionItems, collectionTabs, collectionCategories, sortCollectionItems, normalizeCollectionSorts, selectCollectionPaths, type CollectionTab, type CollectionCategory, type CollectionItem } from '../../main/desktop-collection'
+import { collectionItems, collectionTabs, collectionCategories, sortCollectionItems, normalizeCollectionSorts, selectCollectionPaths, isElevatableApplicationPath, type CollectionTab, type CollectionCategory, type CollectionItem } from '../../main/desktop-collection'
 import { renamedDesktopPaths } from '../../main/desktop-widgets'
 import type { AppData } from '../../main/types'
 
@@ -24,6 +24,7 @@ const selectionAnchor = ref('')
 const renamingPath = ref('')
 const renameDraft = ref('')
 const fileMenu = ref<{ item: CollectionItem; x: number; y: number } | null>(null)
+const fileMenuElement = ref<HTMLDivElement | null>(null)
 const search = ref('')
 const message = ref('')
 const messageFailed = ref(false)
@@ -39,6 +40,7 @@ const pinned = computed(() => moduleState.value?.collapsed === false)
 const collapsed = computed(() => Boolean(moduleState.value?.collapsed) && !hover.expanded.value)
 const desktopCollected = computed(() => Boolean(data.value?.settings.desktopCollected))
 const desktopToggleLabel = computed(() => desktopCollected.value ? '显示原桌面' : '重新整理')
+const desktopModeLabel = computed(() => desktopCollected.value ? '已收纳' : '原桌面已显示')
 const tabs = computed(() => collectionTabs.map(tab => ({ ...tab, items: data.value ? collectionItems(data.value, tab.id) : [] })))
 const currentSort = computed(() => data.value?.settings.collectionSorts[activeTab.value] || { by: 'name' as const, direction: 'asc' as const })
 const visibleItems = computed(() => sortCollectionItems((tabs.value.find(tab => tab.id === activeTab.value)?.items || []).filter(item => (data.value?.suite.showSystemIcons !== false || !item.path.startsWith('shell:')) && (typeFilter.value==='all' || item.category===typeFilter.value || (typeFilter.value==='folder' && item.isDirectory)) && item.name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())), currentSort.value, data.value?.desktopPinnedPaths))
@@ -137,9 +139,13 @@ function keydown(event: KeyboardEvent) {
 async function contextMenu(event: MouseEvent, item: CollectionItem) {
   if (!selectedPaths.value.has(item.path)) selectItem(item)
   selectedPath.value = item.path
-  fileMenu.value = { item, x: Math.max(8,Math.min(event.clientX,window.innerWidth-176)), y: Math.max(8,Math.min(event.clientY,window.innerHeight-180)) }
+  fileMenu.value = { item, x: event.clientX, y: event.clientY }
   await nextTick()
-  document.querySelector<HTMLButtonElement>('.file-context-menu button')?.focus({ preventScroll: true })
+  const menu = fileMenuElement.value
+  if (!fileMenu.value || !menu) return
+  fileMenu.value.x = Math.max(8, Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 8))
+  fileMenu.value.y = Math.max(8, Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 8))
+  menu.querySelector('button')?.focus({ preventScroll: true })
 }
 async function chooseFileAction(action: string) {
   const item = fileMenu.value?.item
@@ -148,6 +154,9 @@ async function chooseFileAction(action: string) {
   try {
     if (action === 'rename') await beginRename(item)
     if (action === 'open') await perform(() => openFile(item.path))
+    if (action === 'run-as') await perform(async () => {
+      if (!(await api.files.runAsAdministrator(item.path))) message.value = '已取消管理员身份运行'
+    })
     if (action === 'reveal') await perform(() => api.files.reveal(item.path))
     if (action === 'trash') await trashSelected()
     if (action === 'pin') await perform(async () => {
@@ -187,7 +196,7 @@ async function togglePinned() {
   data.value = await api.desktopModules.update(moduleState.value.id, { collapsed: pinned.value, keepHoverOpen })
 }
 async function toggleDesktop() {
-  data.value = await (desktopCollected.value ? api.desktop.release() : api.desktop.collect())
+  data.value = await api.desktop.toggleCollection()
   void loadIcons()
 }
 async function openFile(path: string) {
@@ -365,7 +374,7 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
 <template>
   <main class="desktop-collection" :class="{ 'widget-compact': collapsed }" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
     <header class="module-header collection-header" @pointerdown="!props.embedded && titleDrag.start($event)" @pointermove="titleDrag.move" @pointerup="titleDrag.finish" @pointercancel="titleDrag.finish" @lostpointercapture="titleDrag.finish">
-      <button class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" type="button" :aria-label="pinned ? '解锁桌面收纳' : '锁定桌面收纳'" :title="pinned ? '点击解锁' : '点击锁定展开'" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!moduleState || busy" @click="!titleDrag.consumeClick($event) && perform(togglePinned)"><AssistantIcon name="layout"/></button>
+      <button class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" type="button" :aria-label="pinned ? '解锁桌面收纳' : '锁定桌面收纳'" :title="`${pinned ? '点击解锁' : '点击锁定展开'} · 按住 Alt 拖动可单独移动`" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!moduleState || busy" @click="!titleDrag.consumeClick($event) && perform(togglePinned)"><AssistantIcon name="layout"/></button>
       <template v-if="!collapsed">
         <b>桌面收纳</b><span class="total-count">{{ tabs.find(tab => tab.id === 'all')?.items.length || 0 }}</span>
         <button class="header-action" type="button" data-desktop-toggle :disabled="!data || busy || progress.busy" :aria-label="desktopToggleLabel" :title="desktopToggleLabel" @click="perform(toggleDesktop)"><AssistantIcon name="desktop"/></button>
@@ -384,9 +393,16 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
           <div v-if="visibleItems.length" class="collection-files" role="listbox" aria-label="分类项目"><div v-for="(item, index) in visibleItems" :key="item.path" class="file-item" :class="{ selected: selectedPaths.has(item.path), pinned: item.pinned, 'pin-placeholder': previewIndex >= 0 && item.path === draggedPath }" :style="{ order: previewOrder(item, index) }" role="option" :aria-selected="selectedPaths.has(item.path)" tabindex="0" :data-path="item.path" :title="item.name + (item.pinned ? '（已置顶）' : '')" :draggable="renamingPath !== item.path" @click="selectItem(item, $event)" @focus="selectedPath = item.path" @contextmenu.prevent="contextMenu($event,item)" @dragstart="dragStart($event, item.path)" @dragend="endCollectionDrag" @dblclick="perform(() => openFile(item.path))" @keyup.enter="!renamingPath && perform(() => openFile(item.path))"><img v-if="icons[item.path] && !failedIcons[item.path]" :src="icons[item.path]" alt="" @error="failedIcons[item.path]=true"/><AssistantIcon v-else data-icon-fallback :name="item.path.startsWith('shell:') ? 'recycle' : 'file'"/><i v-if="item.pinned" class="file-pin" title="已置顶" aria-label="已置顶"><AssistantIcon name="pin"/></i><input v-if="renamingPath === item.path" v-model="renameDraft" class="rename-input" aria-label="新文件名" maxlength="255" @click.stop @dblclick.stop @keydown.stop @keyup.enter.stop="saveRename(item)" @keyup.esc.stop="renamingPath = ''" @blur="saveRename(item)"/><span v-else>{{ item.name }}</span><small v-if="renamingPath===item.path && message && messageFailed" class="rename-error" role="alert">{{message}}</small></div></div>
           <p v-else class="collection-empty">{{ search || typeFilter!=='all' ? '没有符合当前条件的项目，请清除搜索或筛选。' : '这个分类还没有项目' }}</p>
         </section>
-      <footer class="collection-footer"><span v-if="footerMessage" :role="footerFailed?'alert':'status'" :title="footerMessage">{{ footerMessage }}</span><span v-else>{{ desktopCollected ? '已收纳 · 新文件自动分类' : '原桌面已显示 · 点击电脑图标重新整理' }}</span><span v-if="!footerMessage">F2 改名</span></footer>
+      <footer class="collection-footer"><span :role="footerFailed?'alert':'status'" :title="footerMessage || desktopModeLabel">{{ footerMessage || desktopModeLabel }}</span><span v-if="!footerMessage">F2 改名</span></footer>
       </template>
-      <div v-if="fileMenu" class="file-context-menu" role="menu" aria-label="文件操作" :style="{left:fileMenu.x+'px',top:fileMenu.y+'px'}" @keydown="menuKeydown"><button role="menuitem" data-menu-action="open" @click="chooseFileAction('open')">打开</button><button role="menuitem" data-menu-action="pin" :disabled="busy || selectedPaths.size > 1" @click="chooseFileAction('pin')">{{ fileMenu.item.pinned ? '取消置顶' : '置顶' }}</button><button role="menuitem" data-menu-action="rename" :disabled="fileMenu.item.path.startsWith('shell:') || selectedPaths.size > 1" @click="chooseFileAction('rename')">重命名 <small>F2</small></button><button role="menuitem" data-menu-action="reveal" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('reveal')">在文件夹中显示</button><button role="menuitem" data-menu-action="trash" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('trash')">{{selectedPaths.size>1?`将 ${selectedPaths.size} 项移到回收站`:'移到回收站'}}</button></div>
+      <div v-if="fileMenu" ref="fileMenuElement" class="file-context-menu" role="menu" aria-label="文件操作" :style="{left:fileMenu.x+'px',top:fileMenu.y+'px'}" @keydown="menuKeydown">
+        <button role="menuitem" data-menu-action="open" @click="chooseFileAction('open')">打开</button>
+        <button v-if="!fileMenu.item.isDirectory && isElevatableApplicationPath(fileMenu.item.path)" role="menuitem" data-menu-action="run-as" :disabled="busy || selectedPaths.size > 1" @click="chooseFileAction('run-as')">以管理员身份运行</button>
+        <button role="menuitem" data-menu-action="pin" :disabled="busy || selectedPaths.size > 1" @click="chooseFileAction('pin')">{{ fileMenu.item.pinned ? '取消置顶' : '置顶' }}</button>
+        <button role="menuitem" data-menu-action="rename" :disabled="fileMenu.item.path.startsWith('shell:') || selectedPaths.size > 1" @click="chooseFileAction('rename')">重命名 <small>F2</small></button>
+        <button role="menuitem" data-menu-action="reveal" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('reveal')">在文件夹中显示</button>
+        <button role="menuitem" data-menu-action="trash" :disabled="fileMenu.item.path.startsWith('shell:')" @click="chooseFileAction('trash')">{{selectedPaths.size>1?`将 ${selectedPaths.size} 项移到回收站`:'移到回收站'}}</button>
+      </div>
     </template>
   </main>
 </template>

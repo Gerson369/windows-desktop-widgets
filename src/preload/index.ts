@@ -33,7 +33,7 @@ const toolbox = {
     metrics: () => invoke<import('../main/device-metrics').Metrics>('suite:metrics'),
     displays: () => invoke<Array<{id:number;label:string;workArea:{x:number;y:number;width:number;height:number}}>>('suite:displays'),
     moveDisplay: (id:string,displayId:number) => invoke<AppData>('suite:moveDisplay',id,displayId),
-    visibility: (action:'overlay'|'closeOverlay'|'toggle'|'resetLayout') => invoke<void>('suite:visibility',action)
+    visibility: (action:'overlay'|'closeOverlay'|'resetLayout') => invoke<void>('suite:visibility',action)
   },
   todoReminders: {
     set: (id: string, at: string | null) => invoke<AppData>('todoReminders:set', id, at),
@@ -104,6 +104,7 @@ const toolbox = {
     search: (filters: FileFilters) => invoke<import('../main/types').FileResult[]>('files:search', filters),
     cancelSearch: () => invoke<void>('files:cancelSearch'),
     open: (path: string) => invoke<string>('files:open', path),
+    runAsAdministrator: (path: string) => invoke<boolean>('files:runAsAdministrator', path),
     reveal: (path: string) => invoke<void>('files:reveal', path),
     copyPath: (path: string) => invoke<void>('files:copyPath', path),
     onChanged: (callback: (path: string) => void) => {
@@ -131,6 +132,7 @@ const toolbox = {
     },
     collect: () => invoke<AppData>('desktop:collect'),
     release: () => invoke<AppData>('desktop:release'),
+    toggleCollection: () => invoke<AppData>('desktop:toggleCollection'),
     backupWidgets: () => invoke<AppData>('desktop:backupWidgets'),
     restoreWidgets: (id: string) => invoke<AppData>('desktop:restoreWidgets', id),
     onAutoSortError: (callback: (message: string) => void) => {

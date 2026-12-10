@@ -86,7 +86,7 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEvent
 <template>
   <main class="assistant-panel" :class="{ 'widget-compact': collapsed }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
     <header class="module-header assistant-header" @pointerdown="drag.start" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
-      <button type="button" class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" :aria-label="pinned ? '解锁桌面搭子' : '锁定桌面搭子'" :title="pinned ? '点击解锁' : '点击锁定展开'" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!module || pinning" @click="togglePinned">
+      <button type="button" class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" :aria-label="pinned ? '解锁桌面搭子' : '锁定桌面搭子'" :title="`${pinned ? '点击解锁' : '点击锁定展开'} · 按住 Alt 拖动可单独移动`" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!module || pinning" @click="togglePinned">
         <AssistantIcon name="todo"/>
       </button>
       <template v-if="!collapsed">
@@ -94,7 +94,7 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEvent
         <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
       </template>
     </header>
-    <SettingsPanel v-if="settingsVisited" v-show="settingsOpen && !collapsed" :section="settingsSection" @section="settingsSection=$event" @return="settingsOpen=false"/>
+    <SettingsPanel v-if="settingsVisited" v-show="settingsOpen && !collapsed" :section="settingsSection" @section="settingsSection=$event"/>
       <AssistantOverview v-if="data" v-show="!settingsOpen && !collapsed" :data="data" :active="active" @select="selectTool($event)"/>
       <nav v-show="!settingsOpen && !collapsed" class="assistant-tools" role="tablist" aria-label="助手功能">
         <button v-for="(tool, index) in assistantTools" :id="`tool-${tool.id}`" :key="tool.id" :data-tool="tool.id" role="tab" :aria-selected="active === tool.id" :aria-label="tool.title" :aria-controls="`content-${active}`" :tabindex="active === tool.id ? 0 : -1" :title="tool.title" @click="selectTool(tool.id)" @keydown="navigate($event, index)"><AssistantIcon :name="tool.icon"/><span>{{ tool.title }}</span></button>

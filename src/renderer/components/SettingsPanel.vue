@@ -15,7 +15,7 @@ import '../styles/settings.css'
 
 const api = toolbox
 const props = defineProps<{ section?: string }>()
-const emit = defineEmits<{ section: [value: string]; return: [] }>()
+const emit = defineEmits<{ section: [value: string] }>()
 const data = ref<AppData | null>(null)
 const appVersion = ref('读取中…')
 const updateResult = ref<AppUpdateResult>()
@@ -25,9 +25,15 @@ const downloadPercent = ref(0)
 const editionLabels: Record<UpdateEdition, string> = { setup: '安装版', portable: '免安装版' }
 const updateLocked = computed(() => !!updatePending.value || updateResult.value?.status === 'installing')
 const updateButton = computed(() => {
-  if (updatePending.value) return updatePending.value === 'check' ? '检查中…' : '下载中…'
+  if (updatePending.value === 'check') return '检查中…'
+  if (updatePending.value) {
+    if (downloadPercent.value === 100) return '校验中…'
+    return downloadPercent.value ? `下载中 ${downloadPercent.value}%` : '下载中…'
+  }
   if (updateResult.value?.status === 'installing') return '更新中…'
-  if (updateError.value || updateResult.value?.status === 'available') return '重新检查'
+  if (updateError.value) return updateResult.value?.status === 'available' ? '更新失败' : '检查失败'
+  if (updateResult.value?.status === 'available') return '发现新版'
+  if (updateResult.value?.status === 'current') return '已是最新版本'
   return '检查更新'
 })
 const updateChoiceDetails = computed(() => ({
@@ -122,6 +128,13 @@ async function restoreWidgets(id: string) {
   if (!confirm('恢复这份组件布局？将改变组件位置、尺寸、显隐和外观；恢复前会自动备份当前布局，不会移动文件。')) return
   await perform(async () => { data.value = await api.desktop.restoreWidgets(id) })
 }
+async function restoreDefaultLayout() {
+  if (!confirm('将桌面收纳和桌面搭子移到主屏右侧，显示这两个组件并按屏幕调整尺寸。继续？')) return
+  await perform(async () => {
+    await api.suite.visibility('resetLayout')
+    message.value = '已恢复默认布局'
+  })
+}
 async function restoreIcons(id: string) {
   if (!confirm('还原这份备份的桌面图标位置？不会移动文件；请先关闭 Windows 的“自动排列图标”。')) return
   await perform(async () => {
@@ -158,9 +171,15 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
       </section>
       <section v-show="section === 'desktop'" aria-label="桌面设置">
         <div v-show="desktopTab === 'components'">
-          <SuiteSettings :data="data" group="desktop" @return="emit('return')" @status="reportStatus('组件', $event)">
+          <SuiteSettings :data="data" group="desktop" @status="reportStatus('组件', $event)">
             <template #behavior>
-              <div class="settings-row"><div><span>自动吸附</span><p class="settings-hint">靠近屏幕边缘时吸附</p></div><button class="settings-switch" role="switch" aria-label="自动吸附" :aria-checked="data.settings.snapMode !== 'none'" :disabled="busy" @click="perform(() => update({ snapMode: data!.settings.snapMode === 'none' ? 'edge' : 'none' }))"/></div>
+              <div class="settings-row">
+                <div>
+                  <span>自动吸附</span>
+                  <p id="desktop-snap-hint" class="settings-hint">靠近屏幕边缘时吸附。<br/>组件吸在一起时，按住 <strong>Alt</strong> 拖动可单独移开一个组件。</p>
+                </div>
+                <button class="settings-switch" role="switch" aria-label="自动吸附" aria-describedby="desktop-snap-hint" :aria-checked="data.settings.snapMode !== 'none'" :disabled="busy" @click="perform(() => update({ snapMode: data!.settings.snapMode === 'none' ? 'edge' : 'none' }))"/>
+              </div>
               <div class="settings-row"><div><span>悬停展开</span><p class="settings-hint">指向收起的组件时展开，移开后收起。</p></div><button class="settings-switch" role="switch" aria-label="悬停展开" :aria-checked="data.settings.desktopHoverExpandEnabled" :disabled="busy" @click="perform(() => update({ desktopHoverExpandEnabled: !data!.settings.desktopHoverExpandEnabled }))"/></div>
               <div class="settings-row"><span>开机启动</span><button class="settings-switch" role="switch" aria-label="开机启动" :aria-checked="data.settings.autoStart" :disabled="busy" @click="perform(() => update({ autoStart: !data!.settings.autoStart }))"/></div>
               <DesktopShortcutSetting v-if="section === 'desktop' && desktopTab === 'components'" @saved="reportStatus('桌面快捷方式', $event)"/>
@@ -168,6 +187,12 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
           </SuiteSettings>
         </div>
         <div v-show="desktopTab === 'organizer'">
+          <section class="settings-card">
+            <div class="settings-row">
+              <span>收纳框显示系统图标</span>
+              <button type="button" class="settings-switch" role="switch" aria-label="显示系统图标" :aria-checked="data.suite.showSystemIcons" :disabled="busy" @click="perform(async () => { data = await api.suite.save({ showSystemIcons: !data!.suite.showSystemIcons }) })"/>
+            </div>
+          </section>
           <OrganizerCenter :data="data" compact @update="data = $event" @toast="reportStatus('收纳', $event)" @status="reportStatus('收纳', $event)"/>
           <details class="settings-card collection-rule-settings">
             <summary>收纳框页签分类规则 <AssistantIcon name="expand"/></summary>
@@ -192,19 +217,22 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
             <button v-if="data.widgetLayouts.length > 3" class="settings-link" @click="showAllBackups = !showAllBackups">{{ showAllBackups ? '收起历史记录' : '查看全部 ' + data.widgetLayouts.length + ' 份备份' }}</button>
           </section>
           <section class="settings-card">
-            <h3>原桌面图标位置备份</h3><p class="settings-hint">仅恢复 Explorer 图标坐标，不移动文件。</p>
+            <h3>原桌面图标位置备份</h3><p class="settings-hint">只恢复桌面图标的位置，文件仍在原处。</p>
             <p v-if="!data.iconLayouts.some(item => item.native)" class="settings-hint">暂无原桌面图标位置备份。</p>
             <div v-for="backup in data.iconLayouts.filter(item => item.native).slice(0, showAllIcons ? undefined : 3)" :key="backup.id" class="settings-row backup-row">
               <div><b>{{ backup.name }}</b><small>{{ backupDate(backup.createdAt) }}</small></div><button :disabled="busy" @click="restoreIcons(backup.id)">还原</button>
             </div>
             <button v-if="data.iconLayouts.filter(item => item.native).length > 3" class="settings-link" @click="showAllIcons = !showAllIcons">{{ showAllIcons ? '收起历史记录' : '查看全部图标备份' }}</button>
           </section>
+          <section class="settings-card">
+            <div class="settings-card-heading"><h3>恢复默认布局</h3><button :disabled="busy" @click="restoreDefaultLayout">恢复默认</button></div>
+            <p class="settings-hint">把桌面收纳和桌面搭子放回主屏右侧。</p>
+          </section>
         </div>
         <SuiteSettings v-show="desktopTab === 'data'" :data="data" group="data" @status="reportStatus('数据', $event)"/>
       </section>
     </div>
     <p v-else class="settings-loading">正在加载设置…</p>
-    <p v-if="updateMessage" class="settings-update-message" :class="{ 'settings-error': updateError && !updatePending }" role="status">{{ updateMessage }}</p>
     <div v-if="updateResult?.status === 'available'" class="settings-update-choices" role="group" aria-label="选择更新版本">
       <div v-for="edition in updateResult.editions" :key="edition">
         <button
@@ -220,7 +248,16 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
     </div>
     <footer class="settings-save-status" :class="{ 'has-error': /失败|未保存/.test(displayMessage) }" role="status" aria-live="polite">
       <AssistantIcon :name="/失败|未保存/.test(displayMessage) ? 'bell' : 'check'"/><span>{{ displayMessage }}</span><button v-if="retry" class="settings-link" :disabled="busy" @click="perform(retry!)">重试</button>
-      <button type="button" class="settings-link settings-update-button" :disabled="updateLocked" @click="handleUpdate()">{{ updateButton }}</button>
+      <button
+        type="button"
+        class="settings-link settings-update-button"
+        :class="{ 'has-error': updateError && !updatePending }"
+        :title="updateMessage || undefined"
+        :aria-label="updateMessage && !updateLocked ? `${updateButton}，点击重新检查` : undefined"
+        :aria-description="updateMessage || undefined"
+        :disabled="updateLocked"
+        @click="handleUpdate()"
+      >{{ updateButton }}</button>
       <small class="settings-version" title="当前运行版本">版本 {{ appVersion }}</small>
     </footer>
   </section>

@@ -89,9 +89,16 @@ try {
   await evaluate('document.querySelector(\'[data-tool="notes"]\').click()')
   await until(() => evaluate(`[...document.querySelectorAll('.note-entry textarea')].some(field => field.value.includes('旧标题') && field.value.includes('旧正文'))`))
   assert.equal(await evaluate(`document.querySelectorAll('[aria-label="新便签标题"],[aria-label="便签标题"]').length`), 0)
-  await evaluate(`[...document.querySelectorAll('.assistant-content button')].find(button => button.textContent.trim() === '新建').click()`)
-  await until(() => evaluate(`document.activeElement.matches('.note-entry textarea') && document.activeElement.value === ''`))
-  await evaluate(`document.activeElement.dataset.testEditor = 'true'`)
+  assert.equal(await evaluate(`document.querySelector('.note-composer button').disabled`), true)
+  await evaluate(`(() => {
+    const field = document.querySelector('[aria-label="新便签内容"]');
+    field.value = '从输入框添加';
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    field.form.requestSubmit();
+  })()`)
+  await until(() => evaluate(`[...document.querySelectorAll('.note-entry textarea')].some(field => field.value === '从输入框添加')`))
+  await evaluate(`[...document.querySelectorAll('.note-entry textarea')].find(field => field.value === '从输入框添加').dataset.testEditor = 'true'`)
+  assert.equal(await evaluate(`document.querySelector('[aria-label="新便签内容"]').value`), '')
   const editor = 'textarea[data-test-editor]'
   async function setText(value) {
     await evaluate(`(() => { const field = document.querySelector(${JSON.stringify(editor)}); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('input', {bubbles:true})) })()`)
@@ -113,10 +120,20 @@ try {
   const floatingPage = await connect(floating)
   await until(() => floatingPage(`document.querySelector('textarea')?.value === '打开独立窗'`))
   assert.equal(await floatingPage(`!!document.querySelector('[aria-label="便签标题"]')`), false)
+  assert.deepEqual(await floatingPage(`[...document.querySelectorAll('.floating-note button')].map(button=>button.getAttribute('aria-label'))`), ['关闭便签窗口'])
+  assert.equal(await floatingPage(`Boolean(document.querySelector('.floating-note footer'))`), false)
   assert.ok(await floatingPage(`document.querySelector('textarea').clientHeight > ${two}`))
   await floatingPage(`(() => { const field = document.querySelector('textarea'); field.value = '从独立窗编辑'; field.dispatchEvent(new Event('input', {bubbles:true})) })()`)
   await until(() => evaluate(`document.querySelector('${editor}').value === '从独立窗编辑'`))
-  console.log('Notes: older text retained, new body focused, grows and shrinks on edit and resize, floating edits sync')
+  await floatingPage(`(() => {
+    const field = document.querySelector('textarea');
+    field.value = '关闭前最后写下的一行';
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    document.querySelector('.note-close').click();
+  })()`)
+  await until(() => evaluate(`document.querySelector('${editor}').value === '关闭前最后写下的一行'`))
+  await until(() => floatingPage(`document.visibilityState === 'hidden'`))
+  console.log('Notes: legacy text retained, direct creation and inline auto-sizing work, and the one-button paper window saves on close')
 } finally {
   closeAll()
   await fs.writeFile(path.join(directory, 'quit'), '')

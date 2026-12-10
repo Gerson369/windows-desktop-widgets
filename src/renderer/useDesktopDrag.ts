@@ -2,7 +2,7 @@ import { onBeforeUnmount } from 'vue'
 
 export function useDesktopDrag(allowTrigger = false) {
   let active=false
-  let pending: { x: number; y: number } | undefined
+  let pending: { x: number; y: number; detach: boolean } | undefined
   let suppressClick = false
   let frame=0
   let started:Promise<void>=Promise.resolve()
@@ -23,9 +23,10 @@ export function useDesktopDrag(allowTrigger = false) {
   const move=(event?: PointerEvent):void=>{
     if (pending && event) {
       if (Math.hypot(event.screenX - pending.x, event.screenY - pending.y) < 4) return
+      const detach = pending.detach || event.altKey
       pending = undefined
       suppressClick = true
-      begin()
+      begin(detach)
     }
     if(!active || frame) return
     frame=requestAnimationFrame(()=>{
@@ -38,7 +39,7 @@ export function useDesktopDrag(allowTrigger = false) {
     suppressClick = false
     const trigger = allowTrigger && (event.target as Element).closest<HTMLButtonElement>('.widget-trigger')
     if (trigger && !trigger.disabled) {
-      pending = { x: event.screenX, y: event.screenY }
+      pending = { x: event.screenX, y: event.screenY, detach: event.altKey }
       trigger.setPointerCapture(event.pointerId)
       return
     }

@@ -9,6 +9,7 @@ import { connect, until, closeAll } from '../scripts/cdp-check-client.mjs'
 const require = createRequire(import.meta.url)
 const { loadTypeScript } = require('./load-typescript.cjs')
 const { defaultData } = loadTypeScript('src/main/types.ts')
+const { compactPanelSize } = loadTypeScript('src/main/desktop-panels.ts')
 const directory = await fs.mkdtemp(path.resolve('.tray-reopen-e2e-data-'))
 const desktop = path.join(directory, 'public-desktop'), port = 9552
 await fs.mkdir(path.join(directory, 'data'))
@@ -29,7 +30,7 @@ child.stdout.on('data', bytes => { logs += bytes }); child.stderr.on('data', byt
 const report = { ok: false, directory, checks: [], states: [] }
 const stored = () => main(`window.toolbox.data.get().then(data=>data.desktopModules.find(module=>module.id==='todos'))`)
 async function state() {
-  return assistant(`({visibility:document.visibilityState,height:innerHeight,focused:document.hasFocus(),active:document.querySelector('[data-tool][aria-selected=true]')?.dataset.tool,expanded:Boolean(document.querySelector('[aria-label="收起桌面搭子"]'))})`)
+  return assistant(`({visibility:document.visibilityState,height:innerHeight,focused:document.hasFocus(),active:document.querySelector('[data-tool][aria-selected=true]')?.dataset.tool,expanded:document.querySelector('.widget-trigger')?.getAttribute('aria-expanded')==='true'})`)
 }
 async function closeAssistant() {
   await assistant('window.close()')
@@ -39,11 +40,11 @@ async function reopen(label) {
   await main(`window.toolbox.desktopModules.openMain('todos')`)
   await until(async () => {
     const settings = await stored(), visible = await state()
-    return settings.visible && !settings.collapsed && visible.visibility === 'visible' && visible.height > 42 && visible.expanded && visible.active === 'todos'
+    return settings.visible && !settings.collapsed && visible.visibility === 'visible' && visible.height > compactPanelSize && visible.expanded && visible.active === 'todos'
   })
   let bounds
   await until(async () => {
-    try { const windows = JSON.parse(await fs.readFile(path.join(directory, 'window-bounds.json'), 'utf8')); bounds = windows.find(window => window.url.includes('desktopModule=todos'))?.bounds; return bounds?.height > 42 } catch { return false }
+    try { const windows = JSON.parse(await fs.readFile(path.join(directory, 'window-bounds.json'), 'utf8')); bounds = windows.find(window => window.url.includes('desktopModule=todos'))?.bounds; return bounds?.height > compactPanelSize } catch { return false }
   })
   const shown = await state()
   assert.equal(bounds.height, shown.height)
@@ -65,8 +66,8 @@ try {
   await reopen('after native close')
   await closeAssistant()
   await reopen('after repeated native close')
-  await assistant(`document.querySelector('[aria-label="收起桌面搭子"]').click()`)
-  await until(async () => (await stored()).collapsed && (await state()).height === 42)
+  await assistant(`document.querySelector('.widget-trigger[aria-pressed="true"]').click()`)
+  await until(async () => (await stored()).collapsed && Math.abs((await state()).height - compactPanelSize) <= 2)
   await closeAssistant()
   await reopen('after collapsed native close')
   report.ok = true

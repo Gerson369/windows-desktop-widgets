@@ -4,9 +4,9 @@
 
 桌面搭子帮你把散在 Windows 桌面上的应用、文件和图片分类收好。常用的可以置顶，想找时搜名字，不用时收起面板，把空间留给壁纸。待办、便签、日历和喝水活动提醒也可以随手打开。
 
-**Windows 10 / 11 x64 · v2.9.16 · MIT 开源**
+**Windows 10 / 11 x64 · v2.9.19 · MIT 开源**
 
-[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.16) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
+[官网下载](https://gerson369.github.io/windows-desktop-widgets/) · [GitHub 发布页](https://github.com/Gerson369/windows-desktop-widgets/releases/latest) · [快速上手](#快速上手) · [画面截图](#画面截图) · [更新日志](CHANGELOG.md) · [本次说明](https://github.com/Gerson369/windows-desktop-widgets/releases/tag/v2.9.19) · [反馈问题](https://github.com/Gerson369/windows-desktop-widgets/issues)
 
 ## 画面截图
 
@@ -39,6 +39,7 @@
 
 | 版本 | 发布日期（北京时间） | 主要变化 |
 | --- | --- | --- |
+| v2.9.19 | 2026-12-10 | 吸附组件可按 Alt 单独移开，简化设置和便签，倒数日随窗口宽度切换 3 至 5 列。 |
 | v2.9.16 | 2026-12-07 | 修复显卡驱动重置后桌面组件的透明区域可能变黑的问题。 |
 | v2.9.15 | 2026-12-05 | 三个组件吸附后整组拖动，修复折叠留缝、拖动跳位和重新吸附后分开的问题。 |
 | v2.9.14 | 2026-12-05 | 悬停展开、吸附后一起拖动，健康提醒收起只留三个图标，更新时可选择安装版或免安装版。 |
@@ -64,12 +65,13 @@
 
 | 功能 | 日常怎么用 |
 | --- | --- |
-| 文件收纳 | 默认打开“全部”，也可切换应用、文件、图片、影音。支持搜索、筛选、排序和多选分类；拖入文件只添加引用，原文件位置不变。 |
+| 文件收纳 | 默认打开“全部”，也可切换应用、文件、图片、影音。支持搜索、筛选、排序和多选分类。点电脑图标可在原桌面与整理模式之间切换，两种模式都能浏览收纳列表。 |
 | 常用项目置顶 | 右键应用、文件或图片选择“置顶”，在全部及所属分类中优先显示，重启后保留；双击打开，右键可取消置顶。 |
 | 待办与提醒 | 按待办、今天、计划、已完成查看事项。点击文字直接改名，点击铃铛设置安排日期、具体时间和提醒。 |
 | 日历与倒数日 | 月历显示彩色事项和连续跨天横条，点击先看详情，再选择编辑；添加自己的生日、纪念日和交付日期；同时查看春节、端午、中秋等常用节日的倒数。 |
 | 喝水与活动 | 按剩余目标和使用时段分配喝水量，点击水杯记录当前量；活动后点击脊柱图标。两边各有独立的15秒撤销。 |
-| 其他桌面工具 | 便签、世界时钟、多城市天气、专注计时、设备读数，以及面板显隐、透明度、配色和布局备份。 |
+| 便签 | 打开便签页即可输入，写完点「添加」。也可以把便签打开成独立纸面，拖到顺手的位置，编辑自动保存。 |
+| 其他桌面工具 | 世界时钟、多城市天气、专注计时、设备读数，以及组件显示、透明度、配色和布局备份。 |
 
 ## 快速上手
 
@@ -77,7 +79,7 @@
 2. **把今天的安排放到桌面。** 在待办页添加事项；在日历页点击右上角“+”新增，或点击日期，在浮窗里选择“新建日程”；填写事项、时间并选色。点击月历彩色事项先看详情，再点击“编辑日程”修改；地点和备注均可选填。倒数日会显示近期节日，也能添加自己的重要日期。
 3. **按自己的节奏设置提醒。** 点击“桌面搭子”右上角的设置按钮，在“健康”里设置每日目标、结束时间与提醒方式。喝水后点水杯，活动后点脊柱图标；悬停查看具体读数，误点后可在 15 秒内撤销。
 
-鼠标移到收起的标签上即可展开，点击可锁定或解锁，解锁后移开自动收起。桌面搭子、桌面收纳和健康提醒吸附后，展开或收起都可以从任意一个拖动整组。想单独挪开健康提醒时，在它的空白处按住 Alt 拖动。
+鼠标移到收起的标签上即可展开，点击可锁定或解锁，解锁后移开自动收起。三个组件吸附后，直接拖动可移动整组。按住 **Alt** 拖动标题栏、小图标或健康提醒的空白处，可以单独移开该组件。
 
 希望开机就能用，可在 **设置 → 桌面 → 组件** 开启“开机启动”。点击系统托盘中的“桌面搭子”图标可以重新显示面板。
 
@@ -91,9 +93,9 @@
 
 | 版本 | 下载 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.16/windows-desktop-widgets-2.9.16-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
-| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.16/windows-desktop-widgets-2.9.16-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
-| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.16/SHA256SUMS.txt) | 核对下载文件是否完整。 |
+| 安装版 | [Windows x64 安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/windows-desktop-widgets-2.9.19-x64-setup.exe) | 长期在这台电脑使用，按安装向导操作。 |
+| 免安装版 | [Windows x64 免安装版](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/windows-desktop-widgets-2.9.19-x64-portable.exe) | 下载后直接运行，不经过安装向导。 |
+| 文件校验 | [SHA256SUMS.txt](https://github.com/Gerson369/windows-desktop-widgets/releases/download/v2.9.19/SHA256SUMS.txt) | 核对下载文件是否完整。 |
 
 两种版本功能相同，沿用已有本地数据目录与配置格式。免安装版的数据也按应用设置保存在本机，不会自动随 exe 文件移动。软件未配置代码签名，Windows 可能显示发布者提示。
 
@@ -109,7 +111,7 @@
 
 ## 节日与日历说明
 
-个人倒数日和节日卡片大小一致，均为三列；点击个人日期右上角“更多”可编辑或删除。
+个人倒数日和节日卡片大小一致，随组件宽度每行显示 3、4 或 5 张。点击个人日期右上角的「更多」可编辑或删除。
 
 倒数日目前有三项已知问题，v2.8.4尚未修复：
 

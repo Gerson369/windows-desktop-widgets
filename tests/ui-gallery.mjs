@@ -224,25 +224,23 @@ try {
   await assistant(`document.querySelector('[aria-label="重要日期名称"]').closest('form').requestSubmit()`)
   await until(() => assistant(`window.toolbox.data.get().then(data=>data.suite.countdowns.some(item=>item.title==='项目交付日'))`))
   report.holidayLayouts = []
-  for (const width of [300, 420]) {
+  for (const [width, columns] of [[300, 3], [420, 4], [470, 5]]) {
     await resize(width)
     const layout = await assistant(`(() => {const grid=document.querySelector('.holiday-grid');return {width:innerWidth,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,cards:grid.querySelectorAll('.holiday-card').length,overflow:document.body.scrollWidth>innerWidth}})()`)
-    assert.equal(layout.columns, 3)
+    assert.equal(layout.columns, columns)
     assert.equal(layout.overflow, false)
     assert.ok(layout.cards >= 6)
     report.holidayLayouts.push(layout)
   }
   await resize(300, 720)
   await screenshot(assistantPage, assistant, 'countdown.png')
-  check('holiday grid keeps three compact columns and custom countdown saves through the real form')
+  check('holiday grid increases from three to five compact columns and custom countdown saves through the real form')
 
   await tool('notes')
   await resize(420)
-  await until(() => assistant(`Boolean(document.querySelector('.note-add'))`))
-  await assistant(`document.querySelector('.note-add').click()`)
-  await until(() => assistant(`document.activeElement?.getAttribute('aria-label') === '便签内容'`))
-  await fill(assistant, '[aria-label="便签内容"]', '把重要的事留在桌面上。\n\n• 先完成一个小目标\n• 工作间隙喝几口水\n• 晚上整理今天的收获')
-  await assistant(`document.querySelector('[aria-label="便签内容"]').dispatchEvent(new FocusEvent('blur'))`)
+  await until(() => assistant(`Boolean(document.querySelector('.note-composer'))`))
+  await fill(assistant, '[aria-label="新便签内容"]', '把重要的事留在桌面上。\n\n• 先完成一个小目标\n• 工作间隙喝几口水\n• 晚上整理今天的收获')
+  await assistant(`document.querySelector('.note-composer').requestSubmit()`)
   await until(() => assistant(`window.toolbox.data.get().then(data=>data.notes.some(item=>item.content.includes('先完成一个小目标')))`))
   await screenshot(assistantPage, assistant, 'notes.png')
   check('notes are created and edited in the actual UI, then saved to the isolated data file')

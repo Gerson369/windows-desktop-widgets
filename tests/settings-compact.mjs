@@ -133,6 +133,25 @@ try {
   assert.equal(report.runtimeVersion,require('../package.json').version)
   await until(() => evaluate(`document.querySelector('.settings-version')?.textContent.trim()===${JSON.stringify(`版本 ${report.runtimeVersion}`)}`))
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.settings-tabs button')].map(button=>button.textContent.trim())`), ['健康', '外观', '桌面'])
+  const savedCup = (await get()).settings.hydrationPlan.cupMl
+  await evaluate(`document.querySelector('#hydration-cup').focus(); document.querySelector('#hydration-cup').value=''`)
+  for (const [text, expected] of [['3', '3'], ['7', '37'], ['5', '375']]) {
+    await protocol(page, 'Input.insertText', { text })
+    await new Promise(resolve => setTimeout(resolve, 1100))
+    assert.equal(await evaluate(`document.querySelector('#hydration-cup').value`), expected, 'live reminder updates must not overwrite keyboard input')
+    assert.equal((await get()).settings.hydrationPlan.cupMl, savedCup)
+  }
+  await protocol(page, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await until(async () => (await get()).settings.hydrationPlan.cupMl === 375)
+  await evaluate(`document.querySelector('#hydration-cup').focus()`)
+  await protocol(page, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 })
+  await evaluate(`document.querySelector('#hydration-cup').blur()`)
+  await until(async () => (await get()).settings.hydrationPlan.cupMl === 376)
+  await evaluate(`document.querySelector('#hydration-goal').focus(); document.querySelector('#hydration-goal').value=''`)
+  await protocol(page, 'Input.insertText', { text: '2300' })
+  await evaluate(`document.querySelector('#hydration-goal').blur()`)
+  await until(async () => (await get()).settings.hydrationPlan.goalMl === 2300)
+  report.checks.push('水杯容量可跨定时刷新逐字输入，支持回车保存和方向键调整，每日目标可输入后失焦保存')
   await select('.settings-tabs', '外观')
   const oldOpacity = (await get()).settings.desktopModuleOpacity
   const alphaOf = (reader, selector, property) => reader(`(() => {
@@ -225,14 +244,15 @@ try {
     for (const group of ['组件', '收纳', '备份', '数据']) {
       await select('.desktop-settings-tabs', group)
       if (group==='组件') {
-        const actions=await evaluate("[...document.querySelectorAll('.desktop-actions button')].map(button=>({text:button.textContent.trim(),label:button.getAttribute('aria-label')}))")
-        assert.equal(actions.length,2)
-        assert.ok(actions.every(action=>action.label?.includes(action.text)))
+        assert.equal(await evaluate(`document.querySelector('.settings-body').innerText.includes('临时显隐') || document.querySelector('.settings-body').innerText.includes('打开助手')`), false)
+        assert.equal(await evaluate(`document.querySelector('#desktop-snap-hint').getClientRects().length > 0`), true)
       }
       if (group==='收纳') {
+        assert.equal(await evaluate(`document.querySelector('[aria-label="显示系统图标"]').getClientRects().length > 0`), true)
         if (await evaluate(`document.querySelector('.organizer-compact .view-all').getAttribute('aria-expanded')!=='true'`)) await clickText('.organizer-compact .view-all', '查看全部 7 个分区')
         await zoneLayout()
       }
+      if (group==='备份') assert.equal(await evaluate(`document.querySelector('.settings-body').innerText.includes('恢复默认布局')`), true)
       await scrollLayout(`桌面/${group}`)
     }
   }
@@ -282,6 +302,22 @@ try {
     await until(() => collection(`document.querySelectorAll('.file-item').length===8`))
   }
   report.checks.push('collection keeps three compact columns, 32px icons and usable single-row search/clear controls at 300/420px using eight real public files')
+  const openFileMenu = name => collection(`(() => {
+    const item = [...document.querySelectorAll('.file-item')].find(node => node.dataset.path.endsWith(${JSON.stringify(name)}));
+    item.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-2,clientY:innerHeight-2}));
+  })()`)
+  await openFileMenu('项目说明.md')
+  assert.equal(await collection(`Boolean(document.querySelector('[data-menu-action="run-as"]'))`),false)
+  await openFileMenu('记事本.lnk')
+  await until(() => collection(`(() => {
+    const menu=document.querySelector('.file-context-menu');
+    const bounds=menu.getBoundingClientRect();
+    return Boolean(menu.querySelector('[data-menu-action="run-as"]:enabled')) && bounds.right<=innerWidth && bounds.bottom<=innerHeight;
+  })()`))
+  await collection(`document.querySelector('[data-menu-action="run-as"]').click()`)
+  await until(() => collection(`document.body.innerText.includes('已取消管理员身份运行')`))
+  assert.equal(JSON.parse(await fs.readFile(path.join(directory,'run-as.jsonl'),'utf8')),path.join(desktop,'记事本.lnk'))
+  report.checks.push('the app context menu passes its validated shortcut to Windows runas and handles cancellation')
   for (const width of [300,420]) {
     await resize('todos',width)
     for (const [section,group,name] of [['外观',null,'appearance'],['桌面','收纳','organizer'],['桌面','组件','components'],['健康',null,'health']]) {
@@ -297,7 +333,7 @@ try {
     await fs.writeFile(updateFixtures + '.tmp', JSON.stringify({ updateCheck, updateInstall, updateInstallEdition }))
     await fs.rename(updateFixtures + '.tmp', updateFixtures)
   }
-  const updateText = text => until(() => evaluate(`document.querySelector('.settings-update-message')?.textContent.includes(${JSON.stringify(text)})`))
+  const updateText = text => until(() => evaluate(`document.querySelector('.settings-save-status .settings-update-button')?.title.includes(${JSON.stringify(text)})`))
   const updateClick = label => clickText('.settings-update-button', label)
   const editionClick = label => clickText('.settings-update-edition', label)
   async function updateChoices() {
@@ -314,12 +350,14 @@ try {
   await setUpdateResponses({ status: 'error', message: '网络连接失败，请重试。' })
   await updateClick('检查更新')
   await updateText('网络连接失败')
-  await setUpdateResponses({ status: 'current' })
-  await updateClick('重新检查')
-  await updateText('已是最新版本')
+  await setUpdateResponses({ status: 'current', currentEdition: 'portable' })
+  await updateClick('检查失败')
+  await updateText('已是最新版本 · 当前为免安装版')
+  assert.equal(await evaluate(`document.querySelector('.settings-save-status .settings-update-button').textContent.trim()`), '已是最新版本')
+  await layout('300px 已是最新版本')
   const offer = { status: 'available', version: '9.0.0', currentEdition: 'setup', editions: ['setup', 'portable'] }
   await setUpdateResponses(offer, offer, 'portable')
-  await updateClick('检查更新')
+  await updateClick('已是最新版本')
   await updateText('9.0.0 · 当前为安装版')
   await layout('300px 发现新版本')
   assert.deepEqual(await updateChoices(), [
@@ -338,7 +376,7 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:not(:disabled)').length"), 2)
   const portableOffer = { ...offer, currentEdition: 'portable' }
   await setUpdateResponses(portableOffer, { status: 'installing' }, 'portable')
-  await updateClick('重新检查')
+  await updateClick('更新失败')
   await updateText('9.0.0 · 当前为免安装版')
   assert.deepEqual((await updateChoices())[1], { label: '更新免安装版', primary: true, detail: '原位替换并重新打开', inside: true })
   await editionClick('更新免安装版')
