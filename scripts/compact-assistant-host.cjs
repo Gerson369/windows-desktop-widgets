@@ -65,6 +65,14 @@ let readData
 ipcMain.handle=(channel,listener)=>{
  if(channel==='data:get')readData=listener
  return handle(channel,async(...args)=>{
+  if(channel==='data:get' && fs.existsSync(path.join(testDirectory,'capture-widget-startup'))){
+   const id=new URL(args[0].sender.getURL()).searchParams.get('desktopModule')
+   if(id){
+    await new Promise(resolve=>setTimeout(resolve,450))
+    const window=BrowserWindow.fromWebContents(args[0].sender)
+    fs.appendFileSync(path.join(testDirectory,'widget-startup.jsonl'),JSON.stringify({id,visible:window?.isVisible()})+'\n')
+   }
+  }
   if(channel==='files:trash' && fs.existsSync(collectionFixture)){
    const items=JSON.parse(fs.readFileSync(collectionFixture,'utf8')),item=items.find(item=>item.path===args[1])
    if(item){if(item.testFailure)throw Error(item.testFailure);fs.writeFileSync(collectionFixture,JSON.stringify(items.filter(candidate=>candidate.path!==item.path)));return withCollection(await readData(args[0]))}
@@ -110,7 +118,7 @@ app.on('web-contents-created',(_event,contents)=>{
 const resize=path.join(process.env.GERSON_E2E_DATA_DIRECTORY,'resize')
 const navigation=path.join(process.env.GERSON_E2E_DATA_DIRECTORY,'navigate')
 const boundsTimer=setInterval(()=>{
- if(fs.existsSync(path.join(testDirectory,'capture-bounds'))){const target=path.join(testDirectory,'window-bounds.json');fs.writeFileSync(target+'.tmp',JSON.stringify(BrowserWindow.getAllWindows().map(window=>({url:window.webContents.getURL(),bounds:window.getBounds()}))));fs.renameSync(target+'.tmp',target)}
+ if(fs.existsSync(path.join(testDirectory,'capture-bounds'))){const target=path.join(testDirectory,'window-bounds.json');fs.writeFileSync(target+'.tmp',JSON.stringify(BrowserWindow.getAllWindows().map(window=>({url:window.webContents.getURL(),bounds:window.getBounds(),visible:window.isVisible()}))));fs.renameSync(target+'.tmp',target)}
 },200)
 boundsTimer.unref()
 const timer=setInterval(()=>{if(fs.existsSync(snapshot)){const state=JSON.parse(fs.readFileSync(snapshot,'utf8'));for(const window of BrowserWindow.getAllWindows()) if(/desktopModule=(todos|health)(?:&|$)/.test(window.webContents.getURL())) window.webContents.send('wellness:changed',state)}if(fs.existsSync(resize)){const {id='todos',...bounds}=JSON.parse(fs.readFileSync(resize,'utf8'));fs.unlinkSync(resize);const window=BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().includes('desktopModule='+id));if(window){const moving='x' in bounds || 'y' in bounds;if(moving)window.emit('will-move');window.setBounds({...window.getBounds(),...bounds});if(moving)window.emit('moved')}}if(fs.existsSync(navigation)){const section=fs.readFileSync(navigation,'utf8');fs.unlinkSync(navigation);BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().includes('desktopModule=todos'))?.webContents.send('navigate',section)}if(fs.existsSync(marker)){clearInterval(timer);app.quit()}},200)

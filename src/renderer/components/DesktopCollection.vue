@@ -372,7 +372,7 @@ onBeforeUnmount(() => { disposeProgress?.();disposeData?.(); document.removeEven
 </script>
 
 <template>
-  <main class="desktop-collection" :class="{ 'widget-compact': collapsed }" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
+  <main class="desktop-collection" :data-desktop-widget-ready="Boolean(data || messageFailed)" :class="{ 'widget-compact': collapsed }" :data-inventory-ready="Boolean(data)" :style="{ '--collection-alpha': alpha }" @mouseenter="hover.enter" @mouseleave="hover.leave" @keydown="keydown" @keydown.esc="fileMenu = null">
     <header class="module-header collection-header" @pointerdown="!props.embedded && titleDrag.start($event)" @pointermove="titleDrag.move" @pointerup="titleDrag.finish" @pointercancel="titleDrag.finish" @lostpointercapture="titleDrag.finish">
       <button class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" type="button" :aria-label="pinned ? '解锁桌面收纳' : '锁定桌面收纳'" :title="`${pinned ? '点击解锁' : '点击锁定展开'} · 按住 Alt 拖动可单独移动`" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!moduleState || busy" @click="!titleDrag.consumeClick($event) && perform(togglePinned)"><AssistantIcon name="layout"/></button>
       <template v-if="!collapsed">

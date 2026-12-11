@@ -84,7 +84,7 @@ onMounted(async () => {
 onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); document.removeEventListener('keydown', keydown) })
 </script>
 <template>
-  <main class="assistant-panel" :class="{ 'widget-compact': collapsed }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
+  <main class="assistant-panel" :data-desktop-widget-ready="Boolean(data || error)" :class="{ 'widget-compact': collapsed }" :style="{ '--panel-alpha': (data?.settings.desktopModuleOpacity ?? 70) / 100 }" @mouseenter="hover.enter" @mouseleave="hover.leave">
     <header class="module-header assistant-header" @pointerdown="drag.start" @pointermove="drag.move" @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish">
       <button type="button" class="widget-trigger" :class="{ 'compact-widget-button': collapsed }" :aria-label="pinned ? '解锁桌面搭子' : '锁定桌面搭子'" :title="`${pinned ? '点击解锁' : '点击锁定展开'} · 按住 Alt 拖动可单独移动`" :aria-pressed="pinned" :aria-expanded="!collapsed" :disabled="!module || pinning" @click="togglePinned">
         <AssistantIcon name="todo"/>

@@ -64,7 +64,12 @@ try {
     } catch { return false }
   })
   const evaluate = Object.fromEntries(await Promise.all(ids.map(async id=>[id,await connect(pages.find(page=>page.url.includes('desktopModule='+id)))])))
-  await until(async()=>{try{return Object.values(await positions()).every(Boolean)}catch{return false}})
+  await until(async()=>{
+    try {
+      const windows = JSON.parse(await fs.readFile(path.join(directory,'window-bounds.json'),'utf8'))
+      return ids.every(id=>windows.some(window=>window.visible && window.url.includes('desktopModule='+id)))
+    } catch { return false }
+  })
   const savedDock = () => evaluate.health(`window.toolbox.data.get().then(data=>data.desktopModules.find(m=>m.kind==='health').dock ?? null)`)
   const drag = async (id,deltas,{detach=false,members=ids}={}) => {
     const before = await positions()

@@ -16,6 +16,7 @@ const env = { ...process.env, GERSON_E2E_DEBUG: '1', GERSON_E2E_DEBUG_PORT: Stri
 delete env.ELECTRON_RUN_AS_NODE
 await fs.mkdir(path.join(directory, 'data'))
 await fs.writeFile(path.join(directory, 'capture-bounds'), '1')
+await fs.writeFile(path.join(directory, 'capture-widget-startup'), '1')
 
 function fixture(dock) {
   const data = defaultData()
@@ -26,9 +27,11 @@ function fixture(dock) {
   return data
 }
 
-async function verifyStartup(label) {
+async function verifyStartup(label, scale) {
   await fs.rm(path.join(directory, 'quit'), { force: true })
-  const child = spawn(path.resolve('node_modules/electron/dist/electron.exe'), [path.resolve('scripts/compact-assistant-host.cjs')], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const startupLog = path.join(directory, 'widget-startup.jsonl')
+  await fs.writeFile(startupLog, '')
+  const child = spawn(path.resolve('node_modules/electron/dist/electron.exe'), [path.resolve('scripts/compact-assistant-host.cjs'), `--force-device-scale-factor=${scale}`], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const exited = once(child, 'close')
   let logs = ''
   child.stderr.on('data', bytes => { logs += bytes })
@@ -43,6 +46,13 @@ async function verifyStartup(label) {
     })
     const quick = await connect(pages.find(page => page.url.includes('desktopModule=quick')))
     await until(() => quick('Boolean(document.querySelector(".compact-widget-button"))'))
+    await until(async () => (await fs.readFile(startupLog, 'utf8')).includes('"id":"health"'))
+    const firstReads = new Map()
+    for (const line of (await fs.readFile(startupLog, 'utf8')).trim().split('\n')) {
+      const state = JSON.parse(line)
+      if (!firstReads.has(state.id)) firstReads.set(state.id, state.visible)
+    }
+    for (const id of ['quick', 'todos', 'health']) assert.equal(firstReads.get(id), false, `${id} opened before its first saved state loaded`)
     const stored = await quick('window.toolbox.data.get()')
     assert.deepEqual(stored.desktopModules.find(module => module.id === 'health').dock, { parentId: 'quick', edge: 'bottom', offset: 0 })
     const bounds = async () => {
@@ -77,9 +87,9 @@ async function verifyStartup(label) {
   }
 }
 
-for (const [label, dock] of [['missing saved dock', undefined], ['incorrect saved parent', { parentId: 'todos', edge: 'bottom', offset: 0 }]]) {
+for (const [label, dock, scale] of [['missing saved dock', undefined, 1], ['incorrect saved parent', { parentId: 'todos', edge: 'bottom', offset: 0 }, 1.5]]) {
   await fs.writeFile(path.join(directory, 'data', 'toolbox-data.json'), JSON.stringify(fixture(dock)))
-  await verifyStartup(label)
-  await verifyStartup(label + ' after restart')
+  await verifyStartup(label, scale)
+  await verifyStartup(label + ' after restart', scale)
 }
 console.log(JSON.stringify({ ok: true, directory }))

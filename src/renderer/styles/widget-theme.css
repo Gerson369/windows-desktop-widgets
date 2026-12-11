@@ -38,6 +38,8 @@
   --widget-outline: transparent;
 }
 
+[data-desktop-widget-ready="false"],
+[data-desktop-widget-ready="false"] ~ .health-flood,
 .widget-compact ~ .health-flood {
   display: none;
 }

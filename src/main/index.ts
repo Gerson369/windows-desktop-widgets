@@ -28,6 +28,7 @@ import { readFileIcon, invalidateFileIcon } from './file-icons'
 import { captureWidgetLayout, applyWidgetLayout } from './widget-layout'
 import { readShellDesktopItems, isDesktopInventoryCurrent, type ShellDesktopItem } from './desktop-shell'
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
 import { promisify } from 'node:util'
 import { normalizeReminderSettings, tickReminders, respondToReminder, resumeReminderClocks, hydrationCupMl, hydrationReminderVisual, type ReminderKind, type ReminderState, type WellnessSnapshot, type ReminderSettings } from './wellness-reminders'
 import { applyBackup, createCategoryLayoutPlan, getDesktopStatus, readDesktopLayout, refreshNativeDesktopIcons, setDesktopSpacing, snapDesktopToGrid, snapSelectedDesktopIconsToEdge, toBackup } from './desktop-layout'
@@ -42,6 +43,7 @@ let captureOverlayWindow: BrowserWindow | null = null
 let captureSource: { dataUrl: string; width: number; height: number } | null = null
 const noteWindows = new Map<string, BrowserWindow>()
 const desktopModuleWindows = new Map<string, BrowserWindow>()
+const desktopWidgetLoads = new WeakMap<BrowserWindow, Promise<void>>()
 const desktopModuleBoundsTimers = new Map<string, NodeJS.Timeout>()
 const draggingDesktopWidgets = new Set<string>()
 const resizingDesktopWidgets = new Set<string>()
@@ -162,6 +164,31 @@ const loadRenderer = async (window: BrowserWindow, query?: Record<string, string
     const suffix = query ? `${rendererUrl.includes('?') ? '&' : '?'}${new URLSearchParams(query).toString()}` : ''
     await window.loadURL(`${rendererUrl}${suffix}`)
   } else await window.loadFile(join(__dirname, '../renderer/index.html'), query ? { query } : undefined)
+}
+
+const prepareDesktopWidget = async (window: BrowserWindow, id: string): Promise<void> => {
+  const firstPaint = once(window, 'ready-to-show', { signal: AbortSignal.timeout(10000) })
+  // The first paint can occur before Vue receives the saved layout.
+  const savedLayoutPaint = loadRenderer(window, { desktopModule: id }).then(() => window.webContents.executeJavaScript(`
+    new Promise((resolve, reject) => {
+      const check = () => {
+        if (!document.querySelector('[data-desktop-widget-ready="true"]')) return
+        observer.disconnect()
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          clearTimeout(timeout)
+          resolve(true)
+        }))
+      }
+      const observer = new MutationObserver(check)
+      const timeout = setTimeout(() => {
+        observer.disconnect()
+        reject(new Error('桌面组件未能完成首次绘制。'))
+      }, 8000)
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-desktop-widget-ready'] })
+      check()
+    })
+  `))
+  await Promise.all([firstPaint, savedLayoutPaint])
 }
 
 const appIconPath = (style: AppIconStyle = store.data.appIcon): string =>
@@ -655,11 +682,20 @@ const refreshDesktopModules = async (): Promise<void> => {
         desktopModuleBoundsTimers.delete(moduleId)
         desktopModuleWindows.delete(moduleId)
       })
-      await loadRenderer(window, { desktopModule: module.id })
+      desktopWidgetLoads.set(window, prepareDesktopWidget(window, moduleId))
     }
-    applyDesktopModuleLayout(module, window)
-    if (module.visible) { if(window.isMinimized()) window.restore(); window.showInactive() }
-    else window.hide()
+    try { await desktopWidgetLoads.get(window) }
+    catch (error) {
+      if (!window.isDestroyed()) window.destroy()
+      console.error(`[桌面组件启动 ${module.id}]`, error)
+      continue
+    }
+    if (window.isDestroyed()) continue
+    const current = store.data.desktopModules.find(item => item.id === module.id)
+    if (!current?.visible || !store.data.settings.desktopModeEnabled) { window.hide(); continue }
+    applyDesktopModuleLayout(current, window)
+    if (window.isMinimized()) window.restore()
+    if (!window.isVisible()) window.showInactive()
   }
   if(store.data.settings.desktopCollected) await updateDesktopCollection(collectionWindows())
 }
@@ -1140,6 +1176,8 @@ const collectDesktopOnce = async (): Promise<AppData> => {
     if (missing.length) throw new Error(`还有 ${missing.length} 个桌面项目未识别，暂不收纳，原图标保持显示。`)
     if (!layout.entries.length || !shellDesktopItems.length) throw new Error('桌面清单尚未准备好，请重新检测。')
     if (!store.data.settings.desktopModeEnabled || !store.data.desktopModules.find(module => module.id === 'quick')?.visible || !collectionWindows().length) await showDesktopWidgets()
+    else await refreshDesktopModules()
+    if (!desktopModuleWindows.get('quick')?.isVisible()) throw new Error('桌面收纳尚未准备好，原图标保持显示。')
     if (desktopCoverageProblems(store.data).length) throw new Error('分类框尚未唯一覆盖全部桌面项目，原图标保持显示。')
     const windows = collectionWindows()
     setCollectionProgress(true,'正在准备收纳内容…')
