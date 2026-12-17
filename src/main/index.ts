@@ -19,6 +19,7 @@ import { bindRoundedWidgetShape } from './widget-window-shape'
 import { noteContent, noteContentLimit } from '../shared/note-content'
 import { registerAppUpdates } from './app-update-ipc'
 import { registerDesktopShortcut } from './desktop-shortcut'
+import { ShutdownTimer } from './shutdown-timer'
 import { isElevatableApplicationPath, normalizeCollectionSorts, normalizeCollectionRules, type CollectionProgress } from './desktop-collection'
 import { dueTodoReminders, validateTodoReminder } from './todo-reminders'
 import { renameCollectedFile } from './file-rename'
@@ -69,6 +70,23 @@ let startupCollectionCancelled = false
 let desktopRecoveryTimer: NodeJS.Timeout | null = null
 let shellDesktopItems: ShellDesktopItem[] = []
 let reminderTimer: NodeJS.Timeout | null = null
+let shutdownTicker: NodeJS.Timeout | undefined
+const shutdownTimer = new ShutdownTimer({
+  onChange: state => desktopModuleWindows.get('todos')?.webContents.send('shutdownTimer:changed', state),
+  onReminder: () => {
+    const notification = new Notification({ title: '定时关机', body: '电脑将在 1 分钟内关机，请保存文件。点击可查看或取消。' })
+    notification.on('click', () => void showMainWindow('shutdown').catch(console.error))
+    notification.show()
+  },
+  shutDown: async () => {
+    const shutdownPath = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe')
+    await promisify(execFile)(shutdownPath, ['/s', '/t', '0'], { windowsHide: true })
+  },
+  onError: error => {
+    console.error('[定时关机]', error)
+    new Notification({ title: '定时关机失败', body: 'Windows 未能关机，请检查本机的关机权限。' }).show()
+  }
+})
 let desktopSortTimer: NodeJS.Timeout | null = null
 let wellnessReminderState: ReminderState = {}
 let wellnessUndo: Partial<Record<ReminderKind, WellnessUndo>> = {}
@@ -236,7 +254,7 @@ const createMainWindow = async (): Promise<BrowserWindow> => {
 }
 
 const showMainWindow = async (section?: string, explicit = true): Promise<void> => {
-  if(section === 'settings' || section === 'reminders' || section?.startsWith('settings:') || [...assistantTools,...assistantDetailTools].some(tool=>tool.id===section)) {
+  if(section === 'shutdown' || section === 'settings' || section === 'reminders' || section?.startsWith('settings:') || [...assistantTools,...assistantDetailTools].some(tool=>tool.id===section)) {
     await showDesktopWidgets()
     await updateDesktopModule('todos', {visible:true,collapsed:false})
     const assistant=desktopModuleWindows.get('todos')
@@ -1477,6 +1495,23 @@ const requestSearchAuthorization = async (): Promise<boolean> => {
 }
 
 const registerIpc = (): void => {
+  const checkShutdownSender = (event: Electron.IpcMainInvokeEvent): void => {
+    if (process.platform !== 'win32' || event.sender !== desktopModuleWindows.get('todos')?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('请在 Windows 桌面搭子中使用定时关机。')
+    }
+  }
+  ipcMain.handle('shutdownTimer:get', event => {
+    checkShutdownSender(event)
+    return shutdownTimer.snapshot
+  })
+  ipcMain.handle('shutdownTimer:schedule', (event, minutes: unknown) => {
+    checkShutdownSender(event)
+    shutdownTimer.schedule(minutes, Date.now())
+  })
+  ipcMain.handle('shutdownTimer:cancel', event => {
+    checkShutdownSender(event)
+    shutdownTimer.cancel()
+  })
   const isSettingsWindow = (event: Electron.IpcMainInvokeEvent) => [mainWindow, desktopModuleWindows.get('todos')].some(window => window?.webContents === event.sender)
   registerDesktopShortcut(isSettingsWindow, testDesktop)
   registerAppUpdates(
@@ -2425,6 +2460,10 @@ app.whenReady().then(async () => {
     }
   })
   registerIpc()
+  if (process.platform === 'win32') {
+    shutdownTicker = setInterval(() => void shutdownTimer.tick(Date.now()), 1000)
+    powerMonitor.on('suspend', () => shutdownTimer.cancel())
+  }
   try { await refreshDesktopGroups() }
   catch (error) {
     console.error('[桌面初始化]', error)
@@ -2485,6 +2524,7 @@ app.on('before-quit', (event) => {
     return
   }
   quitting = true
+  clearInterval(shutdownTicker)
   stopDesktopGestures()
   globalShortcut.unregisterAll()
   if (reminderTimer) clearInterval(reminderTimer)

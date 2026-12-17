@@ -94,6 +94,23 @@ try {
     return closeTo(p.health.x+p.health.width,p.todos.x) && closeTo(p.health.y,p.todos.y) && closeTo(p.todos.x+p.todos.width,p.quick.x)
   }
 
+  const assistant = evaluate.todos
+  await until(() => assistant(`Boolean(document.querySelector('.shutdown-trigger'))`))
+  assert.equal(await assistant(`document.querySelector('.shutdown-trigger').nextElementSibling.title`), '设置')
+  await assistant(`document.querySelector('.shutdown-trigger').click()`)
+  await until(() => assistant(`Boolean(document.querySelector('#shutdown-panel input'))`))
+  assert.equal(await assistant(`document.querySelector('#shutdown-panel input').value`), '30')
+  await assistant(`document.querySelector('#shutdown-panel button[type=submit]').click()`)
+  await until(() => assistant(`Boolean(document.querySelector('#shutdown-panel [role=timer]'))`))
+  assert.equal(await assistant(`document.querySelector('.shutdown-trigger').title`), '定时关机已开启')
+  await assistant(`document.querySelector('#shutdown-panel button[type=submit]').click()`)
+  await until(() => assistant(`window.toolbox.shutdownTimer.get().then(state => state.status === 'idle')`))
+  await assistant(`document.querySelector('.shutdown-close').click()`)
+  await setCollapsed('todos', true)
+  assert.equal(await assistant(`Boolean(document.querySelector('.shutdown-trigger'))`), false)
+  await setCollapsed('todos', false)
+  console.log('The assistant header opens, schedules and cancels a shutdown timer, and hides the power icon when collapsed')
+
   assert.deepEqual(await savedDock(),{parentId:'todos',edge:'left',offset:0})
   await drag('health',[[16,13],[34,28],[42,31]])
   assert.ok(await checkSideDock())

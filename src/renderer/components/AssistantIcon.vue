@@ -2,6 +2,7 @@
 defineProps<{ name: string }>()
 const paths: Record<string, string> = {
   menu: 'M5 6h14 M5 12h14 M5 18h9',
+  power: 'M12 3v9 M17.7 6.4a8 8 0 1 1-11.4 0',
   back: 'M13.5 5.5 7 12l6.5 6.5 M7 12h13',
   calendar: 'M7 4.5h10a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3 M8 2.5v4 M16 2.5v4 M4 10h16 M8 14h.01 M12 14h.01 M16 14h.01 M8 17.5h.01 M12 17.5h.01',
   note: 'M7 3.5h10a3 3 0 0 1 3 3V15q0 1.2-.9 2.1l-3 3q-.9.9-2.1.9H7a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3 M14.5 21v-4a2 2 0 0 1 2-2h3.5 M8 8h8 M8 12h5',

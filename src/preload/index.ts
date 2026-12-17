@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AppUpdateResult, UpdateEdition } from '../shared/app-update'
+import type { ShutdownTimerState } from '../shared/shutdown-timer'
 import type { AppData, AppSettings, BatchRenamePlan, DesktopIconArrangePlan, DesktopScanResult, DesktopZone, FileFilters, InboxItem, OrganizerPlan, RecentFile } from '../main/types'
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args).catch(error => {
@@ -8,6 +9,17 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRender
 })
 
 const toolbox = {
+  shutdownTimer: {
+    available: process.platform === 'win32',
+    get: () => invoke<ShutdownTimerState>('shutdownTimer:get'),
+    schedule: (minutes: number) => invoke<void>('shutdownTimer:schedule', minutes),
+    cancel: () => invoke<void>('shutdownTimer:cancel'),
+    onChanged: (callback: (state: ShutdownTimerState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: ShutdownTimerState) => callback(state)
+      ipcRenderer.on('shutdownTimer:changed', listener)
+      return () => ipcRenderer.removeListener('shutdownTimer:changed', listener)
+    }
+  },
   desktopShortcut: {
     get: () => invoke<boolean>('desktop-shortcut:get'),
     set: (enabled: boolean) => invoke<boolean>('desktop-shortcut:set', enabled)
