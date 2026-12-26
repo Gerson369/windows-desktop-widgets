@@ -52,11 +52,27 @@ const title = computed(() => [...assistantTools,...assistantDetailTools].find(to
 let dispose: (() => void) | undefined
 let disposeNavigation: (() => void) | undefined
 let disposeShutdown: (() => void) | undefined
-function closeShutdown() {
+function dismissShutdown() {
   shutdownOpen.value = false
-  shutdownTrigger.value?.focus()
   hover.blur()
 }
+function closeShutdown() {
+  dismissShutdown()
+  shutdownTrigger.value?.focus()
+}
+function handleShutdownOutsideClick(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest('#shutdown-panel, .shutdown-trigger')) return
+  dismissShutdown()
+}
+watch(shutdownOpen, (open, _, onCleanup) => {
+  if (!open) return
+  document.addEventListener('click', handleShutdownOutsideClick, true)
+  window.addEventListener('blur', dismissShutdown)
+  onCleanup(() => {
+    document.removeEventListener('click', handleShutdownOutsideClick, true)
+    window.removeEventListener('blur', dismissShutdown)
+  })
+})
 async function update(patch: { visible?: boolean; collapsed?: boolean; keepHoverOpen?: boolean }) {
   try { await api.desktopModules.update('todos', patch) } catch (reason) { error.value = String(reason) }
 }
