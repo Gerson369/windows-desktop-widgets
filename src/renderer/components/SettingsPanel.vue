@@ -21,14 +21,15 @@ const appVersion = ref('读取中…')
 const updateResult = ref<AppUpdateResult>()
 const updatePending = ref<'check' | UpdateEdition | null>(null)
 const updateError = ref('')
-const downloadPercent = ref(0)
+const downloadPercent = ref<number | null>(null)
 const editionLabels: Record<UpdateEdition, string> = { setup: '安装版', portable: '免安装版' }
+const downloadingUpdate = computed(() => updatePending.value === 'setup' || updatePending.value === 'portable')
 const updateLocked = computed(() => !!updatePending.value || updateResult.value?.status === 'installing')
 const updateButton = computed(() => {
   if (updatePending.value === 'check') return '检查中…'
   if (updatePending.value) {
     if (downloadPercent.value === 100) return '校验中…'
-    return downloadPercent.value ? `下载中 ${downloadPercent.value}%` : '下载中…'
+    return downloadPercent.value === null ? '下载中…' : `下载中 ${downloadPercent.value}%`
   }
   if (updateResult.value?.status === 'installing') return '更新中…'
   if (updateError.value) return updateResult.value?.status === 'available' ? '更新失败' : '检查失败'
@@ -45,7 +46,7 @@ const updateMessage = computed(() => {
   if (updatePending.value) {
     if (downloadPercent.value === 100) return '下载完成，正在校验更新包…'
     const label = editionLabels[updatePending.value]
-    return downloadPercent.value ? `正在下载${label} ${downloadPercent.value}%` : `正在准备${label}…`
+    return downloadPercent.value === null ? `正在准备${label}…` : `正在下载${label} ${downloadPercent.value}%`
   }
   if (updateError.value) return updateError.value
   const result = updateResult.value
@@ -60,7 +61,7 @@ async function handleUpdate(edition?: UpdateEdition) {
   if (updateLocked.value) return
   updateError.value = ''
   if (!edition) updateResult.value = undefined
-  downloadPercent.value = 0
+  downloadPercent.value = null
   updatePending.value = edition ?? 'check'
   try {
     const result = edition ? await api.appUpdate.install(edition) : await api.appUpdate.check()
@@ -246,6 +247,10 @@ onBeforeUnmount(() => { dispose?.(); stopUpdateProgress?.() })
         <small :id="`update-detail-${edition}`">{{ updateChoiceDetails[edition] }}</small>
       </div>
     </div>
+    <div v-if="downloadingUpdate" class="settings-update-progress">
+      <progress :value="downloadPercent ?? undefined" max="100" aria-label="更新包下载进度"></progress>
+    </div>
+    <p v-if="updateError" class="settings-update-error" role="alert">{{ updateError }}</p>
     <footer class="settings-save-status" :class="{ 'has-error': /失败|未保存/.test(displayMessage) }" role="status" aria-live="polite">
       <AssistantIcon :name="/失败|未保存/.test(displayMessage) ? 'bell' : 'check'"/><span>{{ displayMessage }}</span><button v-if="retry" class="settings-link" :disabled="busy" @click="perform(retry!)">重试</button>
       <button

@@ -336,6 +336,8 @@ try {
   const updateText = text => until(() => evaluate(`document.querySelector('.settings-save-status .settings-update-button')?.title.includes(${JSON.stringify(text)})`))
   const updateClick = label => clickText('.settings-update-button', label)
   const editionClick = label => clickText('.settings-update-edition', label)
+  const downloadBar = '.settings-update-progress progress'
+  const progress = expression => until(() => evaluate(`Boolean(document.querySelector('${downloadBar}')?.matches(${JSON.stringify(expression)}))`))
   async function updateChoices() {
     return evaluate(`[...document.querySelectorAll('.settings-update-edition')].map(button=>{
       const bounds=button.getBoundingClientRect()
@@ -359,6 +361,7 @@ try {
   await setUpdateResponses(offer, offer, 'portable')
   await updateClick('已是最新版本')
   await updateText('9.0.0 · 当前为安装版')
+  assert.equal(await evaluate(`document.querySelector('${downloadBar}') !== null`), false)
   await layout('300px 发现新版本')
   assert.deepEqual(await updateChoices(), [
     { label: '更新安装版', primary: true, detail: '打开安装向导', inside: true },
@@ -370,9 +373,21 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:not(:disabled)').length"), 2)
   await setUpdateResponses(offer, { status: 'error', message: '校验失败，请重试。' }, 'setup')
   await editionClick('更新安装版')
+  await progress(':indeterminate')
+  await progress('[value="0"]')
+  await progress('[value="42"]')
   await updateText('正在下载安装版 42%')
+  assert.ok(await evaluate(`(() => {
+    const bar = document.querySelector('${downloadBar}').getBoundingClientRect()
+    const footer = document.querySelector('.settings-save-status').getBoundingClientRect()
+    return bar.height > 0 && bar.left >= 0 && bar.right <= innerWidth && bar.bottom <= footer.top
+  })()`))
   assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:disabled').length"), 2)
+  await progress('[value="100"]')
+  await updateText('正在校验更新包')
   await updateText('校验失败')
+  assert.equal(await evaluate(`document.querySelector('${downloadBar}') !== null`), false)
+  assert.equal(await evaluate(`document.querySelector('.settings-update-error[role="alert"]')?.innerText`), '校验失败，请重试。')
   assert.equal(await evaluate("document.querySelectorAll('.settings-update-edition:not(:disabled)').length"), 2)
   const portableOffer = { ...offer, currentEdition: 'portable' }
   await setUpdateResponses(portableOffer, { status: 'installing' }, 'portable')

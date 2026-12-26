@@ -12,6 +12,7 @@ const releasesPage = `https://github.com/${repository}/releases`
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const assetHosts = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com'])
 const maxPackageSize = 512 * 1024 * 1024
+const downloadIdleMs = 30_000
 const editions = ['setup', 'portable'] as const
 const missingPackage = '新版尚未提供对应的更新包或 SHA-256 校验值，请稍后重试。'
 
@@ -33,9 +34,16 @@ export function createUpdateFetcher(net: Pick<Electron.Net, 'request' | 'fetch'>
     return new Promise<Response>((resolveResponse, reject) => {
       init.signal?.throwIfAborted()
       const request = net.request({ url, method: init.method || 'GET', redirect: 'manual', credentials: 'omit', cache: 'no-store' })
-      const abort = () => { request.abort(); reject(new Error('下载已超时，请重试。')) }
+      let incoming: Readable | undefined
+      const abort = () => {
+        const error = new Error('下载已超时，请重试。')
+        incoming?.destroy(error)
+        request.abort()
+        reject(error)
+      }
       init.signal?.addEventListener('abort', abort, { once: true })
-      request.once('close', () => init.signal?.removeEventListener('abort', abort))
+      const stopWatchingAbort = () => init.signal?.removeEventListener('abort', abort)
+      request.once('close', () => { if (!incoming) stopWatchingAbort() })
       request.on('error', reject)
       request.once('redirect', (status, _method, location) => {
         resolveResponse(new Response(null, { status, headers: { location } }))
@@ -56,6 +64,9 @@ export function createUpdateFetcher(net: Pick<Electron.Net, 'request' | 'fetch'>
           request.abort()
           return
         }
+        incoming = response
+        response.once('close', stopWatchingAbort)
+        response.once('aborted', () => response.destroy(new Error('下载连接已中断。')))
         resolveResponse(new Response(Readable.toWeb(response) as ReadableStream<Uint8Array>, { headers }))
       })
       request.end()
@@ -234,9 +245,44 @@ export async function downloadAppUpdate(asset: UpdateAsset, directory: string, f
   onProgress?: (received: number, total: number) => void): Promise<string> {
   if (!validAsset(asset)) throw new Error('更新包信息无效。')
   await mkdir(directory, { recursive: true })
+  const deadline = AbortSignal.timeout(15 * 60_000)
+  try {
+    return await downloadAttempt(asset, directory, fetcher, deadline, onProgress)
+  } catch (error) {
+    if (!(error instanceof DownloadIdleError) || deadline.aborted) throw error
+    onProgress?.(0, asset.size)
+    return downloadAttempt(asset, directory, fetcher, deadline, onProgress)
+  }
+}
+
+class DownloadIdleError extends Error {
+  constructor(cause: unknown) {
+    super('GitHub 下载连续 30 秒未收到数据，请重试或从官网下载。', { cause })
+  }
+}
+
+async function readDownloadChunk(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
+  signal.throwIfAborted()
+  let rejectRead: (reason: unknown) => void
+  const aborted = new Promise<never>((_resolve, reject) => { rejectRead = reject })
+  const abort = () => rejectRead(signal.reason)
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    return await Promise.race([reader.read(), aborted])
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+async function downloadAttempt(asset: UpdateAsset, directory: string, fetcher: UpdateFetch, deadline: AbortSignal,
+  onProgress?: (received: number, total: number) => void): Promise<string> {
   const staging = await mkdtemp(join(resolve(directory), 'update-'))
   const file = join(staging, asset.name)
-  const signal = AbortSignal.timeout(15 * 60_000)
+  const idle = new AbortController()
+  const signal = AbortSignal.any([deadline, idle.signal])
+  let idleTimer: ReturnType<typeof setTimeout>
+  const startIdleTimer = () => setTimeout(() => idle.abort(), downloadIdleMs)
+  idleTimer = startIdleTimer()
   try {
     const response = await openReleaseFile(asset.url, fetcher, signal)
     if (!response.body) throw new Error('更新包下载内容为空。')
@@ -247,8 +293,11 @@ export async function downloadAppUpdate(asset: UpdateAsset, directory: string, f
       const reader = body.getReader()
       try {
         for (;;) {
-          const { done, value } = await reader.read().catch(cause => { throw networkFailure(signal, cause) })
+          const { done, value } = await readDownloadChunk(reader, signal).catch(cause => { throw networkFailure(signal, cause) })
           if (done) break
+          if (!value.byteLength) continue
+          clearTimeout(idleTimer)
+          idleTimer = startIdleTimer()
           received += value.byteLength
           if (received > asset.size) throw new Error('下载文件大小与发布记录不符。')
           hash.update(value)
@@ -256,16 +305,22 @@ export async function downloadAppUpdate(asset: UpdateAsset, directory: string, f
           onProgress?.(received, asset.size)
         }
       } finally {
-        await reader.cancel().catch(() => {})
+        const cancellation = reader.cancel().catch(() => {})
         reader.releaseLock()
+        if (!signal.aborted) await cancellation
       }
     }
     await pipeline(checkedChunks(), createWriteStream(file, { flags: 'wx' }), { signal })
+    clearTimeout(idleTimer)
     if (received !== asset.size || hash.digest('hex') !== asset.sha256) throw new Error('下载文件未通过完整性校验，请重新下载。')
     return file
   } catch (error) {
+    clearTimeout(idleTimer)
     await rm(staging, { recursive: true, force: true })
-    if (signal.aborted) throw networkFailure(signal, error)
+    if (deadline.aborted) throw networkFailure(deadline, error)
+    if (idle.signal.aborted) throw new DownloadIdleError(error)
     throw error
+  } finally {
+    clearTimeout(idleTimer)
   }
 }

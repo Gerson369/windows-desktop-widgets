@@ -86,7 +86,10 @@ ipcMain.handle=(channel,listener)=>{
    if(channel==='app-update:install' && fixtures.updateInstall){
     if(fixtures.updateInstallEdition && args[1]!==fixtures.updateInstallEdition)throw Error('更新按钮发送了错误的版本')
     if(fixtures.updateInstall.status!=='available'){
-     args[0].sender.send('app-update:progress',42)
+     for(const percent of [0,42,100]){
+      await new Promise(resolve=>setTimeout(resolve,600))
+      args[0].sender.send('app-update:progress',percent)
+     }
      await new Promise(resolve=>setTimeout(resolve,600))
     }
     return fixtures.updateInstall

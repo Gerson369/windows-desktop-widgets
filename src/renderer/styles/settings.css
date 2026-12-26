@@ -71,6 +71,12 @@
 .settings-update-choices{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;flex:0 0 auto;padding:0 12px 8px}
 .settings-update-choices>div{display:grid;align-content:start;gap:3px;min-width:0}
 .settings-update-choices small{font-size:11px;text-align:center;color:var(--settings-muted)}
+.settings-update-progress{flex:0 0 auto;padding:0 12px 8px}
+.settings-update-progress progress{display:block;width:100%;height:6px;accent-color:var(--settings-accent);color-scheme:dark}
+.settings-update-progress progress:determinate{appearance:none;border:0;border-radius:4px;overflow:hidden;background:var(--settings-border)}
+.settings-update-progress progress::-webkit-progress-bar{background:var(--settings-border)}
+.settings-update-progress progress::-webkit-progress-value{background:var(--settings-accent)}
+.settings-update-error{flex:0 0 auto;max-height:4.5em;overflow:auto;overflow-wrap:anywhere;margin:0;padding:0 12px 8px;color:#ffcabf;font-size:11px;line-height:1.5}
 .settings-save-status .settings-update-button{margin-left:auto;flex-shrink:0;white-space:nowrap}
 .settings-save-status .settings-update-button.has-error{color:#ffcabf}
 .settings-save-status small{flex-shrink:0;font-size:11px;color:var(--settings-muted);white-space:nowrap}

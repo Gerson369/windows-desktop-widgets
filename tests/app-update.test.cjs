@@ -183,3 +183,32 @@ test('untrusted redirect, broken connection, short, long and corrupt files leave
   }
   await assert.rejects(downloadAppUpdate({ ...asset, name: '../unsafe.exe' }, directory, () => new Response(bytes)))
 })
+
+test('a stalled update download retries once and removes both incomplete files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'gerson-update-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const asset = await check('2.9.0', 'portable')
+  const attempts = [Promise.withResolvers(), Promise.withResolvers()]
+  let requestCount = 0
+  const progress = []
+  const download = downloadAppUpdate(asset, directory, () => {
+    const attempt = attempts[requestCount++]
+    attempt?.resolve()
+    return Promise.resolve(new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, 3))
+      },
+      cancel: () => new Promise(() => {})
+    })))
+  }, (received, total) => progress.push([received, total]))
+  const failure = assert.rejects(download, /下载连续 30 秒未收到数据/)
+  for (const attempt of attempts) {
+    await attempt.promise
+    t.mock.timers.tick(30_000)
+  }
+  await failure
+  assert.equal(requestCount, 2)
+  assert.ok(progress.some(([received]) => received === 0))
+  assert.deepEqual(await readdir(directory), [])
+})

@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { shutdownDelayLimit, type ShutdownTimerState } from '../../shared/shutdown-timer'
 import { toolbox } from '../toolbox'
 import AssistantIcon from './AssistantIcon.vue'
 
-const props = defineProps<{ state: ShutdownTimerState }>()
+const props = defineProps<{ state: ShutdownTimerState; now: number; countdown: string }>()
 const emit = defineEmits<{ close: [] }>()
 const presets = [15, 30, 60, 120]
 const minutes = ref<number | string>(30)
-const now = ref(Date.now())
 const heading = ref<HTMLElement>()
 const error = ref('')
 const busy = ref(false)
@@ -16,20 +15,9 @@ const clock = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric
 const valid = computed(() => typeof minutes.value === 'number' && Number.isInteger(minutes.value) && minutes.value >= 1 && minutes.value <= shutdownDelayLimit)
 const deadline = computed(() => props.state.status === 'scheduled'
   ? props.state.deadline
-  : valid.value ? now.value + Number(minutes.value) * 60_000 : null)
-const countdown = computed(() => {
-  if (props.state.status !== 'scheduled') return ''
-  const seconds = Math.max(0, Math.ceil((props.state.deadline - now.value) / 1000))
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-    .map(value => String(value).padStart(2, '0')).join(':')
-})
+  : valid.value ? props.now + Number(minutes.value) * 60_000 : null)
 
-let ticker: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  heading.value?.focus()
-  ticker = setInterval(() => { now.value = Date.now() }, 1000)
-})
-onBeforeUnmount(() => clearInterval(ticker))
+onMounted(() => heading.value?.focus())
 
 async function submit() {
   if (busy.value || props.state.status === 'shutting-down') return

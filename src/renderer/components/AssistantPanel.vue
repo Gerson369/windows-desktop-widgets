@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toolbox } from '../toolbox'
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AppData } from '../../main/types'
 import type { ShutdownTimerState } from '../../shared/shutdown-timer'
 import { assistantTools, assistantDetailTools, type AssistantToolId } from '../../main/desktop-panels'
@@ -21,6 +21,7 @@ const settingsSection=ref('health')
 const shutdownOpen = ref(false)
 const shutdownState = ref<ShutdownTimerState>({ status: 'idle' })
 const shutdownTrigger = ref<HTMLButtonElement>()
+const shutdownNow = ref(Date.now())
 function openSettings(section=settingsSection.value){shutdownOpen.value=false;settingsVisited.value=true;settingsSection.value=section;settingsOpen.value=true;void update({collapsed:false})}
 const api = toolbox
 const data = ref<AppData | null>(null)
@@ -32,6 +33,20 @@ const pinning = ref(false)
 const module = computed(() => data.value?.desktopModules.find(item => item.kind === 'todos'))
 const hover = useWidgetHover(() => Boolean(data.value?.settings.desktopHoverExpandEnabled) && !settingsOpen.value, () => Boolean(module.value?.collapsed), () => compactWidgetHoverDelay, () => drag.active || pinning.value || shutdownOpen.value, compactWidgetHoverDelay)
 const collapsed = computed(() => Boolean(module.value?.collapsed) && !hover.expanded.value)
+const shutdownClockVisible = computed(() => !collapsed.value && !settingsOpen.value && (shutdownOpen.value || shutdownState.value.status === 'scheduled'))
+const shutdownCountdown = computed(() => {
+  if (shutdownState.value.status !== 'scheduled') return ''
+  const seconds = Math.max(0, Math.ceil((shutdownState.value.deadline - shutdownNow.value) / 1000))
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':')
+})
+watch([shutdownClockVisible, shutdownState], ([visible], _, onCleanup) => {
+  if (!visible) return
+  const tick = () => { shutdownNow.value = Date.now() }
+  tick()
+  const timer = setInterval(tick, 1000)
+  onCleanup(() => clearInterval(timer))
+})
 const pinned = computed(() => module.value?.collapsed === false)
 const title = computed(() => [...assistantTools,...assistantDetailTools].find(tool => tool.id === active.value)!.title)
 let dispose: (() => void) | undefined
@@ -110,12 +125,27 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); disposeShutdown?.();
       </button>
       <template v-if="!collapsed">
         <b>{{ settingsOpen ? '助手设置' : '桌面搭子' }}</b>
-        <button v-if="api.shutdownTimer.available && !settingsOpen" ref="shutdownTrigger" type="button" class="shutdown-trigger" :class="{ 'shutdown-scheduled': shutdownState.status !== 'idle' }" :aria-label="shutdownState.status === 'scheduled' ? '定时关机已开启' : '定时关机'" :title="shutdownState.status === 'scheduled' ? '定时关机已开启' : '定时关机'" :aria-expanded="shutdownOpen" :aria-controls="shutdownOpen ? 'shutdown-panel' : undefined" @click="shutdownOpen ? closeShutdown() : shutdownOpen = true"><AssistantIcon name="power"/></button>
+        <button
+          v-if="api.shutdownTimer.available && !settingsOpen"
+          ref="shutdownTrigger"
+          type="button"
+          class="shutdown-trigger"
+          :class="{ 'shutdown-scheduled': shutdownState.status !== 'idle' }"
+          :aria-label="shutdownCountdown ? '定时关机已开启' : '定时关机'"
+          :title="shutdownCountdown ? '定时关机已开启' : '定时关机'"
+          :aria-description="shutdownCountdown ? `关机剩余 ${shutdownCountdown}` : undefined"
+          :aria-expanded="shutdownOpen"
+          :aria-controls="shutdownOpen ? 'shutdown-panel' : undefined"
+          @click="shutdownOpen ? closeShutdown() : shutdownOpen = true"
+        >
+          <span v-if="shutdownCountdown" class="shutdown-trigger-countdown" aria-hidden="true">{{ shutdownCountdown }}</span>
+          <AssistantIcon name="power"/>
+        </button>
         <button :title="settingsOpen ? '返回助手' : '设置'" :aria-label="settingsOpen ? '返回助手' : '设置'" @click="settingsOpen ? settingsOpen=false : openSettings()"><AssistantIcon :name="settingsOpen ? 'back' : 'menu'"/></button>
       </template>
     </header>
     <SettingsPanel v-if="settingsVisited" v-show="settingsOpen && !collapsed" :section="settingsSection" @section="settingsSection=$event"/>
-      <ShutdownPanel v-if="shutdownOpen && !settingsOpen && !collapsed" :state="shutdownState" @close="closeShutdown"/>
+      <ShutdownPanel v-if="shutdownOpen && !settingsOpen && !collapsed" :state="shutdownState" :now="shutdownNow" :countdown="shutdownCountdown" @close="closeShutdown"/>
       <AssistantOverview v-if="data" v-show="!shutdownOpen && !settingsOpen && !collapsed" :data="data" :active="active" @select="selectTool($event)"/>
       <nav v-show="!shutdownOpen && !settingsOpen && !collapsed" class="assistant-tools" role="tablist" aria-label="助手功能">
         <button v-for="(tool, index) in assistantTools" :id="`tool-${tool.id}`" :key="tool.id" :data-tool="tool.id" role="tab" :aria-selected="active === tool.id" :aria-label="tool.title" :aria-controls="`content-${active}`" :tabindex="active === tool.id ? 0 : -1" :title="tool.title" @click="selectTool(tool.id)" @keydown="navigate($event, index)"><AssistantIcon :name="tool.icon"/><span>{{ tool.title }}</span></button>
@@ -136,6 +166,8 @@ onBeforeUnmount(() => { dispose?.(); disposeNavigation?.(); disposeShutdown?.();
 .assistant-header{display:flex;align-items:center;gap:8px;flex:0 0 36px;padding:0 12px;cursor:move;touch-action:none;user-select:none}.assistant-header>b{margin-right:auto;font-size:13px;font-weight:600;letter-spacing:.02em}.assistant-header>svg{color:#b8ddc7}.assistant-header button{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border-radius:8px}
 .assistant-header .shutdown-trigger[aria-expanded=true] { background: #ffffff16; }
 .assistant-header .shutdown-scheduled { color: #f2c894; }
+.assistant-header .shutdown-trigger:has(.shutdown-trigger-countdown) { display:flex; align-items:center; gap:5px; width:auto; padding-inline:6px 5px; }
+.shutdown-trigger-countdown { font:600 11px/1 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .assistant-tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:2px 12px 8px;padding:3px;border:1px solid var(--widget-line,#d9e8e32b);border-radius:12px;flex:0 0 44px;gap:3px;background:color-mix(in srgb,#10251c18 calc(var(--widget-decoration)*100%),transparent)}.assistant-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;min-width:0;color:#c4d1ca}.assistant-tools button span{font-size:10px;line-height:12px;white-space:nowrap}.assistant-tools button[aria-selected=true]{background:#a4dbb625;color:#daf4e4;box-shadow:inset 0 0 0 1px color-mix(in srgb,#b8e1ca38 calc(var(--widget-decoration)*100%),transparent)}.assistant-tools button[aria-selected=true] svg{color:#b8e1ca}
 .assistant-content{flex:1;min-height:0;overflow:hidden}.assistant-content :deep(.suite-widget){background:transparent;border:0;border-radius:0}.assistant-content :deep(.desktop-module){height:100%}.panel-message{padding:10px 14px;font-size:12px;line-height:1.6}.panel-message[role=alert]{color:#ffd0c6}
 @media(max-height:360px){.assistant-tools{flex-basis:40px}}
